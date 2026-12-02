@@ -112,7 +112,7 @@ function data_ledgertable($data, $params) {
 		}
 	}
 
-	$lines = mb_split("\n", $data);
+	$lines = explode("\n", $data);
 	$line_count = 0;
 	foreach ($lines as $line) {
 		$line = trim($line);
