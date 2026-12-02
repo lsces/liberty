@@ -163,7 +163,7 @@ function data_object ($data, $params) {
 		case "tcl":
 			// This loop scans for and sets param_ custom object parmeters. Note that in the future, it may be used for object types other than Tcl, so don't go making this part of the tcl clause below.
 			foreach (array_keys($params) as $parameter) {
-				if (mb_ereg("param_*", $parameter))
+				if (str_contains($parameter, "param"))
 					$objectParams[substr($parameter, 6)] = $params[$parameter];
 			}
 
