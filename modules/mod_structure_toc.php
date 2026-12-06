@@ -1,5 +1,8 @@
 <?php
 /**
+ * Table of contents of a structure: the one being viewed, the one given by structure_id, or the
+ * first structure of the current content.
+ *
  * @version $Header$
  * 
  * @package liberty

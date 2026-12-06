@@ -1,5 +1,8 @@
 <?php
 /**
+ * Lists the most recent comments, limited to the viewed user's on a user page. The 'full'
+ * parameter parses the comment text.
+ *
  * @version $Header$
  * @package liberty
  * @subpackage modules
