@@ -1,11 +1,12 @@
 <?php
 /**
- * @version $Header$
- * @package liberty
- * @subpackage modules
  * Params:
  * - content_type_guid : if set, show only those content_type_guid's
  * - show_date : if set, show date of last modification
+ *
+ * @version $Header$
+ * @package liberty
+ * @subpackage modules
  */
 
 /**

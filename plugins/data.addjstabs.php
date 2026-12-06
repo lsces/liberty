@@ -5,10 +5,6 @@ namespace Bitweaver\Liberty;
 use Bitweaver\KernelTools;
 
 /**
- * @version  $Revision$
- * @package  liberty
- * @subpackage plugins_data
- *
  * +----------------------------------------------------------------------+
  * | Copyright (c) 2015, bitweaver.org
  * +----------------------------------------------------------------------+
@@ -21,6 +17,10 @@ use Bitweaver\KernelTools;
  * | Author: StarRider <starrrider@users.sourceforge.net>
  * | port to jstabs <name@example.com>
  * +----------------------------------------------------------------------+
+ *
+ * @version  $Revision$
+ * @package  liberty
+ * @subpackage plugins_data
  */
 
 /**
