@@ -1,8 +1,6 @@
 # Liberty Package — Developer Reference
 
-How Liberty actually works today, for people writing code against it. For the history of *why* —
-decisions, bugs found, wrong turns — see `CLAUDE.md`'s dated session log instead; this file only
-tracks current behaviour. The administrator's view of the same features is in `MANUAL.md`.
+How Liberty actually works today, for people writing code against it. This file only tracks current behaviour. The administrator's view of the same features is in `MANUAL.md`.
 
 Liberty is bitweaver's content-management base: every user-visible content item — wiki pages,
 articles, blog posts, contacts, stock items, movements — is backed by a row in `liberty_content`
