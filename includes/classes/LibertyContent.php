@@ -3556,14 +3556,14 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 		global $gLibertySystem, $gBitSystem;
 
 		if( $pForceLength ) {
-			$res['data'] = preg_replace( LIBERTY_SPLIT_REGEX, '', $pParseHash['data'] );
+			$res['data'] = preg_replace( LIBERTY_SPLIT_REGEX, '', $pParseHash['data'] ?? '' );
 		}
 
 		// Indicate that we are parsing split data. This will clean up the HTML better and avoid pre / post filters
 		$pParseHash['split_parse'] = true;
 
 		// copy data that we can compare strings later on
-		$res['data'] = $pParseHash['data'];
+		$res['data'] = $pParseHash['data'] ?? '';
 
 		// allways set the cache extension to description if it's not set manually
 		$pParseHash['cache_extension'] = !empty( $pParseHash['cache_extension'] ) ? $pParseHash['cache_extension'] : 'desc';
@@ -3753,6 +3753,7 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 * @return string Extracted pages
 	 */
 	public function getNumberOfPages( &$data ) {
+		$data = $data ?? '';
 		$preparsed = [];
 
 		preg_match_all("/(<[Pp][Rr][Ee]>)((.|\n)*?)(<\/[Pp][Rr][Ee]>)/", $data, $preparse);
