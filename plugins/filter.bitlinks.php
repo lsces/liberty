@@ -165,10 +165,10 @@ class BitLinks extends BitBase {
 		$mode = $gBitSystem->getConfig( 'wiki_page_regex', 'strict' );
 		switch ( $mode ) {
 			case 'strict':
-				$this->mWikiWordRegex = "([A-Za-z0-9_])([\'\.: A-Za-z0-9_\-])*([\.:A-Za-z0-9_])";
+				$this->mWikiWordRegex = self::nameRegex();
 			break;
 			case 'full':
-				$this->mWikiWordRegex = "([A-Za-z0-9_]|[\x80-\xFF])([\'\.: A-Za-z0-9_\-]|[\x80-\xFF])*([\.:A-Za-z0-9_]|[\x80-\xFF])";
+				$this->mWikiWordRegex = self::nameRegex( "\x80-\xFF" );
 			break;
 			default:
 				// This is just evil. The middle section means "anything, as long
@@ -178,6 +178,33 @@ class BitLinks extends BitBase {
 
 		// append anchor to regex
 		$this->mWikiWordRegex .= "(#\w+)?";
+	}
+
+	/**
+	 * Regex of a page name usable in ((...)), as three capture groups - callers count them.
+	 * Brackets must be matched pairs, so one link cannot run into the next.
+	 *
+	 * @param string $pExtra additional characters allowed, as a character class range
+	 */
+	private static function nameRegex( string $pExtra = '' ): string {
+		$inner = "[\'\.:,! A-Za-z0-9_\-".$pExtra."]";
+		$group = "\((?:".$inner.")*\)";
+		return "([A-Za-z0-9_".$pExtra."])(".$inner."|".$group.")*([\.:!A-Za-z0-9_".$pExtra."]|".$group.")";
+	}
+
+	/**
+	 * Can this title be used in a ((...)) link with the current setting
+	 */
+	public function isLinkableTitle( string $pTitle ): bool {
+		return (bool)preg_match( "@^(?:{$this->mWikiWordRegex})$@D", $pTitle );
+	}
+
+	/**
+	 * The same test as a JavaScript regex source, to check a title while it is typed
+	 */
+	public function titlePatternJs(): string {
+		// the 'full' class is a byte range here, any non ASCII character in JavaScript
+		return '^(?:'.str_replace( "\x80-\xFF", '\u0080-\uFFFF', $this->mWikiWordRegex ).')$';
 	}
 
 	/**
@@ -322,7 +349,8 @@ class BitLinks extends BitBase {
 
 			// alternate title
 			if( strlen( trim( $pages[6][$i] )) > 0 ) {
-				$repl = str_replace( $page."</a>", "{$pages[6][$i]}</a>", $repl );
+				$label = $pages[6][$i];
+				$repl = preg_replace_callback( '!>[^<]*</a>!', fn() => ">$label</a>", $repl, 1 );
 			}
 
 			$key = md5( mt_rand() );
