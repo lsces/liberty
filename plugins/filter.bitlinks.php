@@ -187,9 +187,17 @@ class BitLinks extends BitBase {
 	 * @param string $pExtra additional characters allowed, as a character class range
 	 */
 	private static function nameRegex( string $pExtra = '' ): string {
-		$inner = "[\'\.:,! A-Za-z0-9_\-".$pExtra."]";
+		// & arrives as &amp; from the HTML editors, see pageName()
+		$inner = "&amp;|[&\'\.:,! A-Za-z0-9_\-".$pExtra."]";
 		$group = "\((?:".$inner.")*\)";
 		return "([A-Za-z0-9_".$pExtra."])(".$inner."|".$group.")*([\.:!A-Za-z0-9_".$pExtra."]|".$group.")";
+	}
+
+	/**
+	 * The page title meant by a name as it is written in the page text
+	 */
+	private static function pageName( string $pName ): string {
+		return str_replace( '&amp;', '&', $pName );
 	}
 
 	/**
@@ -295,7 +303,7 @@ class BitLinks extends BitBase {
 		if( $gBitSystem->isFeatureActive( 'wiki_words' )) {
 			preg_match_all( '/\b('.WIKI_WORDS_REGEX.')\b/', $tmpData, $words1 );
 		}
-		return array_unique( array_merge( $words1[1], $words2[1], $words3[1] ));
+		return array_unique( array_map( self::pageName( ... ), array_merge( $words1[1], $words2[1], $words3[1] )));
 	}
 
 	/**
@@ -339,7 +347,7 @@ class BitLinks extends BitBase {
 		// he's linking to when using these links
 		preg_match_all( "@\({2}({$this->mWikiWordRegex})\|(.+?)\){2}@", $pData, $pages );
 		for( $i = 0; $i < count( $pages[1] ); $i++ ) {
-			$page = str_replace( $pages[5][$i], "", $pages[1][$i] );
+			$page = self::pageName( str_replace( $pages[5][$i], "", $pages[1][$i] ) );
 			$exists = $this->pageExists( $page, $pCase, $pParamHash['content_id'] );
 
 			// anchor
@@ -361,7 +369,7 @@ class BitLinks extends BitBase {
 		// Process the simpler ((Wiki Page)) type links without the description
 		preg_match_all( "@\({2}({$this->mWikiWordRegex})\){2}@", $pData, $pages );
 		foreach( array_unique( $pages[1] ) as $i => $page ) {
-			$page = str_replace( $pages[5][$i], "", $pages[1][$i] );
+			$page = self::pageName( str_replace( $pages[5][$i], "", $pages[1][$i] ) );
 			$exists = $this->pageExists( $page, $pCase, $pParamHash['content_id'] );
 
 			$repl = !empty( $pages[5][$i] )
@@ -597,20 +605,26 @@ class BitLinks extends BitBase {
 				INNER JOIN `".BIT_DB_PREFIX."liberty_content` lc ON( lcl.`from_content_id`=lc.`content_id` )
 			WHERE `to_content_id` = ?";
 
+		// the old title is text, not a pattern, and may be written with &amp; in the page.
+		// \b would not match after a closing bracket, so look for no adjoining word character
+		$old = '(?<![A-Za-z0-9_])'.str_replace( '&', '(?:&amp;|&)', preg_quote( $pOldName, '~' ) ).'(?![A-Za-z0-9_])';
+		$new = addcslashes( str_replace( '&', '&amp;', $pNewName ), '\\$' );
+
 		// --- ((Wiki Page|Description))
-		$pattern = [ "!\({2}\b$pOldName\b\|([^\)]*)\){2}!" ];
-		$replace = [ "(($pNewName|$1))" ];
+		$pattern = [ "~\({2}$old\|([^\)]*)\){2}~" ];
+		$replace = [ "(($new|$1))" ];
 
 		// --- ((Wiki Page)) or WikiPage
-		$pattern[] = "!(\({2})?\b$pOldName\b(\){2})?!";
+		$pattern[] = "~(\({2})?$old(\){2})?~";
 		$replace[] = preg_match( "! !", $pNewName )
-			?  "(($pNewName))"
-			: "$1$pNewName$2";
+			?  "(($new))"
+			: '${1}'.$new.'$2';
 
 		if( $result = $this->mDb->query( $query, [ $pContentId ] ) ) {
 			while( $row = $result->fetchRow() ) {
 				$data = preg_replace( $pattern, $replace, $row['data'] );
-				if( md5( $data ) != md5( $row['data'] ) ) {
+				// preg_replace returns null on failure, never store that
+				if( $data !== null && $data !== $row['data'] ) {
 					$query = "UPDATE `".BIT_DB_PREFIX."liberty_content` SET `data`=? WHERE `content_id`=?";
 					$this->mDb->query( $query, [ $data, $row['from_content_id'] ] );
 
