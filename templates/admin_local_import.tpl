@@ -21,9 +21,15 @@
 		{if $imports}
 			{foreach from=$imports key=group item=groupImports}
 				<h2>{$group|escape}</h2>
+				<div class="panel-group">
 				{foreach from=$groupImports item=import}
-					<details{if $result && $result.file == $import.file} open{/if}>
-						<summary><strong>{$import.title|escape}</strong></summary>
+					{assign var=panelOpen value=$result && $result.file == $import.file}
+					<div class="panel panel-default">
+						<div class="panel-heading">
+							<h4><a data-toggle="collapse" href="#local-import-{$import.file|replace:'.':'-'|escape}">{$import.title|escape}</a></h4>
+						</div>
+						<div class="collapse panel-collapse{if $panelOpen} in{/if}" id="local-import-{$import.file|replace:'.':'-'|escape}">
+						<div class="panel-body">
 						{form action="{$smarty.const.LIBERTY_PKG_URL}admin/admin_local_import.php"}
 							<input type="hidden" name="fImport" value="{$import.file|escape}" />
 							{if $import.description}<p>{$import.description|escape}</p>{/if}
@@ -41,8 +47,11 @@
 								<input type="submit" class="btn btn-primary" name="fApply" value="{tr}Apply{/tr}" onclick="return confirm('{tr}Apply for real:{/tr} {$import.title|escape:'javascript'|escape}\n\n{$import.file|escape:'javascript'|escape}');" />
 							</div>
 						{/form}
-					</details>
+						</div>
+						</div>
+					</div>
 				{/foreach}
+				</div>
 			{/foreach}
 		{else}
 			<p>{tr}No import files found for this site - nothing to run.{/tr}</p>
