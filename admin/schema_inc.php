@@ -241,6 +241,16 @@ $tables = [
 	data X
 ",
 
+	'liberty_xref_list'   => "
+	list_name C(20) PRIMARY,
+	code C(20) PRIMARY,
+	title C(64) NOTNULL,
+	sort_order I2 NOTNULL DEFAULT(0),
+	parent_code C(20),
+	template C(32),
+	note X
+",
+
 	'liberty_xref'        => "
 	xref_id I8 PRIMARY,
 	content_id I8 NOTNULL,
@@ -301,6 +311,7 @@ $indices = [
 	'liberty_xref_xref_idx'          => [ 'table' => 'liberty_xref',       'cols' => 'xref',              'opts' => null ],
 	'liberty_xref_item_pkg_idx'      => [ 'table' => 'liberty_xref_item',  'cols' => 'content_type_guid', 'opts' => null ],
 	'liberty_xref_group_pkg_idx'     => [ 'table' => 'liberty_xref_group', 'cols' => 'content_type_guid', 'opts' => null ],
+	'liberty_xref_list_parent_idx'   => [ 'table' => 'liberty_xref_list',  'cols' => 'list_name, parent_code', 'opts' => null ],
 ];
 
 foreach( array_keys($constraints) AS $tableName ) {
@@ -357,6 +368,7 @@ $gBitInstaller->registerSchemaDefault( LIBERTY_PKG_NAME, [
 	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_content_status` (`content_status_id`,`content_status_name`) VALUES (200, 'Recommended')",
 	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_content_status` (`content_status_id`,`content_status_name`) VALUES (999, 'Copy Protected')",
 	"UPDATE `" . BIT_DB_PREFIX . "liberty_content` SET `content_status_id`=50",
+	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_xref_list` (`list_name`,`code`,`title`,`sort_order`) VALUES ('food', 'FOOD', 'Food', 1)",
 ] );
 
 // ### Default UserPermissions
