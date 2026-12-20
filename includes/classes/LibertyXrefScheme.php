@@ -38,14 +38,19 @@ class LibertyXrefScheme {
 	 *                       groups/items before calling this once with the combined set, or the
 	 *                       delete here will wipe out a sibling file's own rows for that guid with
 	 *                       nothing here to reinsert them.
+	 * @param array $pLists  Each entry an assoc array of liberty_xref_list columns - must
+	 *                       include list_name and code (the natural key). Never deleted by
+	 *                       $pReplaceContentTypeGuids: a list belongs to an item, not a content type.
 	 * @return array Counts: groups_deleted/groups_inserted/groups_updated/groups_unchanged,
-	 *               items_deleted/items_inserted/items_updated/items_unchanged.
+	 *               items_deleted/items_inserted/items_updated/items_unchanged,
+	 *               lists_inserted/lists_updated/lists_unchanged.
 	 */
-	public static function apply( array $pGroups, array $pItems, array $pReplaceContentTypeGuids = [] ): array {
+	public static function apply( array $pGroups, array $pItems, array $pReplaceContentTypeGuids = [], array $pLists = [] ): array {
 		global $gBitDb;
 		$counts = [
 			'groups_deleted' => 0, 'groups_inserted' => 0, 'groups_updated' => 0, 'groups_unchanged' => 0,
 			'items_deleted'  => 0, 'items_inserted'  => 0, 'items_updated'  => 0, 'items_unchanged'  => 0,
+			'lists_inserted' => 0, 'lists_updated'  => 0, 'lists_unchanged' => 0,
 		];
 
 		if( $pReplaceContentTypeGuids ) {
@@ -93,6 +98,23 @@ class LibertyXrefScheme {
 				$counts['items_updated']++;
 			} else {
 				$counts['items_unchanged']++;
+			}
+		}
+
+		foreach( $pLists as $entry ) {
+			$key = [ 'list_name' => $entry['list_name'], 'code' => $entry['code'] ];
+			$existing = $gBitDb->getRow(
+				"SELECT * FROM `".BIT_DB_PREFIX."liberty_xref_list` WHERE `list_name`=? AND `code`=?",
+				array_values( $key )
+			);
+			if( !$existing ) {
+				$gBitDb->associateInsert( BIT_DB_PREFIX.'liberty_xref_list', $entry );
+				$counts['lists_inserted']++;
+			} elseif( self::rowDiffers( $existing, $entry ) ) {
+				$gBitDb->associateUpdate( BIT_DB_PREFIX.'liberty_xref_list', $entry, $key );
+				$counts['lists_updated']++;
+			} else {
+				$counts['lists_unchanged']++;
 			}
 		}
 

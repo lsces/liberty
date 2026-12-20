@@ -44,12 +44,14 @@ if( !empty( $_REQUEST['fApply'] ) && $schemeFiles ) {
 
 	$groups = [];
 	$items  = [];
+	$lists  = [];
 	$replaceGuids = [];
 	$galleryTitles = [];
 	foreach( $applyFiles as $file ) {
 		$scheme = require $file;
 		$groups = array_merge( $groups, $scheme['groups'] ?? [] );
 		$items  = array_merge( $items,  $scheme['items']  ?? [] );
+		$lists  = array_merge( $lists,  $scheme['lists']  ?? [] );
 		$replaceGuids = array_merge( $replaceGuids, $scheme['replace'] ?? [] );
 		$galleryTitles = array_merge( $galleryTitles, $scheme['galleries'] ?? [] );
 	}
@@ -60,7 +62,7 @@ if( !empty( $_REQUEST['fApply'] ) && $schemeFiles ) {
 	// declares 'replace' for a guid without also selecting whichever sibling file owns the rest of
 	// that guid's vocabulary would still wipe it with nothing here to reinsert it - see
 	// LibertyXrefScheme::apply()'s own docblock.
-	$counts = LibertyXrefScheme::apply( $groups, $items, array_unique( $replaceGuids ) );
+	$counts = LibertyXrefScheme::apply( $groups, $items, array_unique( $replaceGuids ), $lists );
 
 	$galleryResults = [];
 	// Pragmatic simplification, not generic: this creates fisheye galleries specifically,

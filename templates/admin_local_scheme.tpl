@@ -54,6 +54,12 @@
 					{$results.counts.items_updated} {tr}updated{/tr},
 					{$results.counts.items_unchanged} {tr}unchanged{/tr}
 				</p>
+				<p>
+					{tr}List entries:{/tr}
+					{$results.counts.lists_inserted} {tr}inserted{/tr},
+					{$results.counts.lists_updated} {tr}updated{/tr},
+					{$results.counts.lists_unchanged} {tr}unchanged{/tr}
+				</p>
 				{if $results.gallery_results}
 					<p>{tr}Galleries:{/tr}</p>
 					<ul>

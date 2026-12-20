@@ -320,7 +320,7 @@ function liberty_content_load_sql( $pObject, $pParamHash=null ) {
  * @return array content list sql
  */
 function liberty_content_list_sql( $pObject, $pParamHash=null ) {
-	global $gBitSystem, $gBitUser;
+	global $gBitSystem, $gBitUser, $gBitDb;
 	$ret = [];
 
 	$hasPerm = false;
@@ -358,12 +358,15 @@ function liberty_content_list_sql( $pObject, $pParamHash=null ) {
 		}
 	}
 
-	// Generic "has one of these xref items" list filter - any getList() that runs this service can
-	// be narrowed to content carrying a live xref row with any of the given item codes (a contact's
-	// type tags - Supplier, Composer, Orchestra - being the first use). 'xref_items' is an array or a
-	// comma-separated string, so it survives a pagination link. 'xref_items_exempt_types' lists
-	// content types the item filter doesn't apply to: a list spanning several types where only some
-	// had specific items chosen still includes every row of the others (two-stage class/type filter).
+	// Generic xref item list filter - any getList() that runs this service can be narrowed to content carrying
+	// live xref rows for the given entries (a contact's type tags - Supplier, Composer, Orchestra - being the first
+	// use). An entry is an item code ('B04'), or ITEM:CODE for an item whose xkey is an entry of a managed list in
+	// liberty_xref_list ('food:MEAT'; the item and the list share their name, and the entry's sub-entries match too).
+	// Entries in the same x_group combine as "any of" (Composer or Conductor), entries in different groups as "all of"
+	// (a Supplier that is also a Food type). 'xref_items' is an array or a comma-separated string, so it survives a
+	// pagination link. 'xref_items_exempt_types' lists content types the item filter doesn't apply to: a list
+	// spanning several types where only some had specific items chosen still includes every row of the others
+	// (two-stage class/type filter).
 	$xrefItems = $pParamHash['xref_items'] ?? null;
 	if( !empty( $xrefItems ) ) {
 		$xrefItems = array_values( array_filter( array_map( 'trim', is_array( $xrefItems ) ? $xrefItems : explode( ',', $xrefItems ) ) ) );
@@ -371,12 +374,42 @@ function liberty_content_list_sql( $pObject, $pParamHash=null ) {
 	if( !empty( $xrefItems ) ) {
 		$exempt = $pParamHash['xref_items_exempt_types'] ?? [];
 		$exempt = array_values( array_filter( array_map( 'trim', is_array( $exempt ) ? $exempt : explode( ',', $exempt ) ) ) );
-		$itemSql = "EXISTS ( SELECT 1 FROM `".BIT_DB_PREFIX."liberty_xref` lcxf WHERE lcxf.`content_id` = lc.`content_id`"
-			." AND lcxf.`end_date` IS NULL AND lcxf.`item` IN (".implode( ',', array_fill( 0, count( $xrefItems ), '?' ) ).") )";
-		$bindVars = $xrefItems;
+		$entries = [];
+		foreach( $xrefItems as $entry ) {
+			$bits = explode( ':', $entry, 2 );
+			$entries[] = [ $bits[0], $bits[1] ?? null ];
+		}
+		$itemCodes = array_values( array_unique( array_column( $entries, 0 ) ) );
+		$groupOf = $gBitDb->getAssoc(
+			"SELECT `item`, MIN(`x_group`) FROM `".BIT_DB_PREFIX."liberty_xref_item`
+			 WHERE `item` IN (".implode( ',', array_fill( 0, count( $itemCodes ), '?' ) ).") GROUP BY `item`",
+			$itemCodes
+		);
+		$byGroup = [];
+		foreach( $entries as $entry ) {
+			$byGroup[$groupOf[$entry[0]] ?? ''][] = $entry;
+		}
+		$itemSql  = [];
+		$bindVars = [];
+		foreach( $byGroup as $groupEntries ) {
+			$tests = [];
+			foreach( $groupEntries as $entry ) {
+				if( $entry[1] === null ) {
+					$tests[] = "lcxf.`item` = ?";
+					$bindVars[] = $entry[0];
+				} else {
+					$codes = liberty_xref_list_codes( $entry[0], $entry[1] );
+					$tests[] = "( lcxf.`item` = ? AND lcxf.`xkey` IN (".implode( ',', array_fill( 0, count( $codes ), '?' ) ).") )";
+					$bindVars = array_merge( $bindVars, [ $entry[0] ], $codes );
+				}
+			}
+			$itemSql[] = "EXISTS ( SELECT 1 FROM `".BIT_DB_PREFIX."liberty_xref` lcxf WHERE lcxf.`content_id` = lc.`content_id`"
+				." AND lcxf.`end_date` IS NULL AND ( ".implode( ' OR ', $tests )." ) )";
+		}
+		$itemSql = implode( ' AND ', $itemSql );
 		if( $exempt ) {
-			$itemSql = "( lc.`content_type_guid` IN (".implode( ',', array_fill( 0, count( $exempt ), '?' ) ).") OR $itemSql )";
-			$bindVars = array_merge( $exempt, $xrefItems );
+			$itemSql = "( lc.`content_type_guid` IN (".implode( ',', array_fill( 0, count( $exempt ), '?' ) ).") OR ( $itemSql ) )";
+			$bindVars = array_merge( $exempt, $bindVars );
 		}
 		$ret['where_sql'] = ( $ret['where_sql'] ?? '' )." AND $itemSql ";
 		$ret['bind_vars'] = array_merge( $ret['bind_vars'] ?? [], $bindVars );
@@ -1106,4 +1139,29 @@ function liberty_serve_range_file( string $pFilePath, string $pMimeType ): void 
 		flush();
 	}
 	fclose( $handle );
+}
+
+/**
+ * A managed list entry and every entry below it (liberty_xref_list.parent_code), so a filter on 'Fresh' also finds
+ * contacts tagged with a sub-entry such as 'Meat'. An unknown code is returned as itself.
+ *
+ * @param string $pList list name (the item code that carries the entries in xkey)
+ * @param string $pCode entry code
+ * @return array of codes, the given one first
+ */
+function liberty_xref_list_codes( $pList, $pCode ) {
+	global $gBitDb;
+	$children = [];
+	foreach( $gBitDb->getAll( "SELECT `code`, `parent_code` FROM `".BIT_DB_PREFIX."liberty_xref_list` WHERE `list_name` = ? AND `parent_code` IS NOT NULL", [ $pList ] ) as $row ) {
+		$children[$row['parent_code']][] = $row['code'];
+	}
+	$codes = [ $pCode ];
+	for( $i = 0; $i < count( $codes ); $i++ ) {
+		foreach( $children[$codes[$i]] ?? [] as $child ) {
+			if( !in_array( $child, $codes, true ) ) {
+				$codes[] = $child;
+			}
+		}
+	}
+	return $codes;
 }
