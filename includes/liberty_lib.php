@@ -1165,3 +1165,45 @@ function liberty_xref_list_codes( $pList, $pCode ) {
 	}
 	return $codes;
 }
+
+/**
+ * The entries of a managed list in display order, sub-entries listed straight after their parent with a depth, for a
+ * drop-down. A sub-entry whose parent is not in the list is shown at the top level.
+ *
+ * @param string $pList list name (the xref item that carries the entries in xkey)
+ * @return array[] each: code, title, depth
+ */
+function liberty_xref_list_entries( $pList ) {
+	global $gBitDb;
+	$rows = $gBitDb->getAll(
+		"SELECT `code`, `title`, `parent_code` FROM `".BIT_DB_PREFIX."liberty_xref_list` WHERE `list_name` = ? ORDER BY `sort_order`, `title`",
+		[ $pList ]
+	) ?: [];
+	$known = array_column( $rows, 'code' );
+	$kids  = [];
+	foreach( $rows as $row ) {
+		$parent = ( $row['parent_code'] !== null && in_array( $row['parent_code'], $known, true ) && $row['parent_code'] !== $row['code'] ) ? $row['parent_code'] : '';
+		$kids[$parent][] = $row;
+	}
+	$ret  = [];
+	$walk = function( $parent, $depth ) use ( &$walk, &$ret, $kids ) {
+		foreach( $kids[$parent] ?? [] as $row ) {
+			if( $depth > 8 ) {
+				continue;
+			}
+			$ret[] = [ 'code' => $row['code'], 'title' => $row['title'], 'depth' => $depth ];
+			$walk( $row['code'], $depth + 1 );
+		}
+	};
+	$walk( '', 0 );
+	return $ret;
+}
+
+/**
+ * The title of one managed list entry, or the code itself when the list has no such entry (a retired or mistyped one).
+ */
+function liberty_xref_list_title( $pList, $pCode ) {
+	global $gBitDb;
+	$title = $gBitDb->getOne( "SELECT `title` FROM `".BIT_DB_PREFIX."liberty_xref_list` WHERE `list_name` = ? AND `code` = ?", [ $pList, $pCode ] );
+	return $title ?: $pCode;
+}

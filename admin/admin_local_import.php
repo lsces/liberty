@@ -31,8 +31,12 @@ $files = is_dir( $importDir ) ? glob( $importDir.'/*.php' ) : [];
 sort( $files );
 
 $imports = [];
+// Each file is loaded in a scope of its own, so a variable in an import file cannot overwrite one of this page's.
+$loadImport = static function( string $pFile ) {
+	return require $pFile;
+};
 foreach( $files as $file ) {
-	$def = require $file;
+	$def = $loadImport( $file );
 	if( is_array( $def ) && is_callable( $def['run'] ?? null ) ) {
 		$imports[basename( $file )] = [
 			'file'        => basename( $file ),

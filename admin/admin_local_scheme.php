@@ -47,8 +47,13 @@ if( !empty( $_REQUEST['fApply'] ) && $schemeFiles ) {
 	$lists  = [];
 	$replaceGuids = [];
 	$galleryTitles = [];
+	// Each file is loaded in a scope of its own: a scheme file is plain top-level code, and one that uses a variable of the same name as this
+	// page's ($items, $groups, $lists) would otherwise reset what the files before it had added.
+	$loadScheme = static function( string $pFile ) {
+		return require $pFile;
+	};
 	foreach( $applyFiles as $file ) {
-		$scheme = require $file;
+		$scheme = $loadScheme( $file );
 		$groups = array_merge( $groups, $scheme['groups'] ?? [] );
 		$items  = array_merge( $items,  $scheme['items']  ?? [] );
 		$lists  = array_merge( $lists,  $scheme['lists']  ?? [] );

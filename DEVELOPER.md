@@ -689,6 +689,7 @@ should end up with the rows:
        'items'     => [ [ 'item' => 'star', 'content_type_guid' => 'mytype', 'x_group' => 'cast',
                           'cross_ref_title' => 'Star', 'multiple' => 1, 'role_id' => 3,
                           'template' => 'text' ] ],
+       'lists'     => [ [ 'list_name' => 'myitem', 'code' => 'ONE', 'title' => 'One', 'sort_order' => 1 ] ], // optional: managed-list entries
        'replace'   => [],          // optional: content_type_guids whose whole vocabulary is rebuilt
        'galleries' => [],          // optional: top-level fisheye galleries to create if missing
    ];
@@ -750,6 +751,38 @@ carry (a list, a thumbnail path) survive; every key the form did send replaces w
 blank one is removed**; a numeric-looking value becomes a number only if it reads back unchanged (`007`
 stays text). `LibertyContent::enrichXrefDisplay()` prepares the form's data (`item_hint`, `json_values`,
 `json_fields`) for every item that has definition data.
+
+## Managed lists (`liberty_xref_list`)
+
+An item whose value is one of a fixed set of entries (the kinds of food or stock a contact supplies, a genre) takes
+its entries from a managed list instead of free text.
+
+- **Table:** `liberty_xref_list( list_name, code, title, sort_order, parent_code, template, note )`, key `( list_name, code )`,
+  index on `( list_name, parent_code )`. The list is named after the xref item that carries it (item `food` uses list
+  `food`), so one list serves every content type that has the item. `parent_code` makes a tree; `template` and `note` are
+  unused so far. Liberty ships the table empty (created by upgrade 5.1.2 and by `schema_inc.php`; the 5.1.2 upgrade skips the create when the table is
+  already there, because the installer's create replaces a table). The code that uses lists is the 5.1.6 baseline: upgrade 5.1.6 changes no schema, it brings the stored
+  liberty version to 5.1.6 so the packages that require it are satisfied.
+- **Seeds:** the package that owns a list seeds its item and entries in its own `admin/schema_inc.php`
+  (`$xrefItems[]` with `template` `list`, plus an `INSERT` into `liberty_xref_list`) and requires liberty 5.1.6. Items on
+  contacts go in the `lists` group, which contact seeds on `contactperson` and `contactbusiness`. A site adds its own entries
+  with a `'lists'` key in a local scheme (same column names; `LibertyXrefScheme::apply()` takes them as its fourth argument)
+  or on the Xref Lists admin page.
+- **Row:** `xkey` holds the entry code, `xkey_ext` and `data` stay free for a note. Use `multiple = 1` when a record can
+  hold several entries.
+- **Templates:** item template `list`. `xref/edit_list_fields.tpl` is a drop-down of the entries in tree order (a stored code
+  that is no longer in the list stays selectable); `xref/view_list_item.tpl` shows the entry's title. `enrichXrefDisplay()`
+  adds `list_entries` to the row for a `list` item, so the edit page and the add page both get it.
+  `LibertyContent::getXrefListTitle( $item, $code )` returns a title for a view template.
+- **Functions (`liberty_lib.php`, namespace `Bitweaver\Liberty`):** `liberty_xref_list_entries( $list )` (entries in tree
+  order with `depth`), `liberty_xref_list_title( $list, $code )` (the code itself when unknown), `liberty_xref_list_codes( $list, $code )`
+  (an entry and every entry below it).
+- **Filtering:** an `xref_items` entry written `ITEM:CODE` (`stock:pcb`) matches rows whose `xkey` is that entry or one below it; plain
+  `ITEM` matches any entry. Entries in the same `x_group` combine as any-of, entries in different groups as all-of.
+  `LibertyContent::listContentByXrefItem( $item, $guid, $listCode = null )` and `lookupTitles( ..., $pList )` (`'stock'` or
+  `'stock:pcb'`) apply the same rule for pickers.
+- **Admin:** `admin/admin_xref_lists.php` (Xref Lists, `p_admin`) adds and edits entries. A code never changes once saved; delete is refused while a
+  live row holds the code or a sub-entry hangs from it. A parent must be in the list and not a descendant of the entry.
 
 ## Xref vocabulary management — real admin tools, but dated/overlapping
 

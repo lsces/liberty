@@ -368,7 +368,6 @@ $gBitInstaller->registerSchemaDefault( LIBERTY_PKG_NAME, [
 	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_content_status` (`content_status_id`,`content_status_name`) VALUES (200, 'Recommended')",
 	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_content_status` (`content_status_id`,`content_status_name`) VALUES (999, 'Copy Protected')",
 	"UPDATE `" . BIT_DB_PREFIX . "liberty_content` SET `content_status_id`=50",
-	"INSERT INTO `" . BIT_DB_PREFIX . "liberty_xref_list` (`list_name`,`code`,`title`,`sort_order`) VALUES ('food', 'FOOD', 'Food', 1)",
 ] );
 
 // ### Default UserPermissions

@@ -2025,12 +2025,27 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 * @param string|null $pItem   also OR-match against this xref item's xkey,
 	 *                             and return it as 'xkey' on each row
 	 * @param int         $pLimit  max rows returned
+	 * @param string|null $pList   only content holding a live row of this managed-list item: 'stock' (any entry) or
+	 *                             'stock:pcb' (that entry or one below it), see liberty_xref_list
 	 * @return array[]  {content_id, title[, xkey]}
 	 */
-	public static function lookupTitles( array $pTypes, string $pLike, ?string $pItem = null, int $pLimit = 30 ): array {
+	public static function lookupTitles( array $pTypes, string $pLike, ?string $pItem = null, int $pLimit = 30, ?string $pList = null ): array {
 		global $gBitDb;
 		$like = '%'.strtolower( $pLike ).'%';
 		$typePlaceholders = implode( ',', array_fill( 0, count( $pTypes ), '?' ) );
+		$listSql  = '';
+		$listBind = [];
+		if( $pList !== null && $pList !== '' ) {
+			$bits     = explode( ':', $pList, 2 );
+			$listSql  = " AND EXISTS ( SELECT 1 FROM `".BIT_DB_PREFIX."liberty_xref` lxl WHERE lxl.`content_id` = lc.`content_id` AND lxl.`item` = ? AND lxl.`end_date` IS NULL";
+			$listBind = [ $bits[0] ];
+			if( isset( $bits[1] ) && $bits[1] !== '' ) {
+				$codes    = liberty_xref_list_codes( $bits[0], $bits[1] );
+				$listSql .= " AND lxl.`xkey` IN (".implode( ',', array_fill( 0, count( $codes ), '?' ) ).")";
+				$listBind = array_merge( $listBind, $codes );
+			}
+			$listSql .= " )";
+		}
 
 		if( $pItem ) {
 			$rows = $gBitDb->getArray(
@@ -2042,17 +2057,17 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 				   AND (LOWER(lc.title) LIKE ? OR EXISTS (
 					SELECT 1 FROM `".BIT_DB_PREFIX."liberty_xref` x
 					WHERE x.content_id = lc.content_id AND x.item = ? AND LOWER(x.xkey) LIKE ?
-				   ))
+				   ))$listSql
 				 ORDER BY lc.title",
-				[ $pItem, ...$pTypes, $like, $pItem, $like ]
+				[ $pItem, ...$pTypes, $like, $pItem, $like, ...$listBind ]
 			);
 		} else {
 			$rows = $gBitDb->getArray(
 				"SELECT FIRST $pLimit lc.content_id, lc.title
 				 FROM `".BIT_DB_PREFIX."liberty_content` lc
-				 WHERE lc.content_type_guid IN ($typePlaceholders) AND LOWER(lc.title) LIKE ?
+				 WHERE lc.content_type_guid IN ($typePlaceholders) AND LOWER(lc.title) LIKE ?$listSql
 				 ORDER BY lc.title",
-				[ ...$pTypes, $like ]
+				[ ...$pTypes, $like, ...$listBind ]
 			);
 		}
 		return array_values( $rows ?? [] );
@@ -2122,17 +2137,27 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 *
 	 * @param string $pItem
 	 * @param string $pContentTypeGuid
+	 * @param string|null $pListCode  for an item whose xkey is an entry of a managed list (liberty_xref_list, named
+	 *                                after the item): only rows holding that entry or one of its sub-entries
 	 * @return array[]  {content_id, title} rows, ordered by title
 	 */
-	public static function listContentByXrefItem( string $pItem, string $pContentTypeGuid ): array {
+	public static function listContentByXrefItem( string $pItem, string $pContentTypeGuid, ?string $pListCode = null ): array {
 		global $gBitDb;
+		$codeSql = '';
+		$bind    = [ $pItem, time() ];
+		if( $pListCode !== null ) {
+			$codes   = liberty_xref_list_codes( $pItem, $pListCode );
+			$codeSql = " AND lx.`xkey` IN (".implode( ',', array_fill( 0, count( $codes ), '?' ) ).")";
+			$bind    = array_merge( $bind, $codes );
+		}
+		$bind[] = $pContentTypeGuid;
 		return $gBitDb->getAll(
-			"SELECT lc.`content_id`, lc.`title` FROM `".BIT_DB_PREFIX."liberty_content` lc
+			"SELECT DISTINCT lc.`content_id`, lc.`title` FROM `".BIT_DB_PREFIX."liberty_content` lc
 			 JOIN `".BIT_DB_PREFIX."liberty_xref` lx ON ( lx.`content_id` = lc.`content_id` AND lx.`item` = ?
-			     AND ( lx.`end_date` IS NULL OR lx.`end_date` > ? ) )
+			     AND ( lx.`end_date` IS NULL OR lx.`end_date` > ? )$codeSql )
 			 WHERE lc.`content_type_guid` = ?
 			 ORDER BY lc.`title`",
-			[ $pItem, time(), $pContentTypeGuid ]
+			$bind
 		) ?: [];
 	}
 
@@ -2657,6 +2682,10 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 				[ $pXrefInfo['xref'] ]
 			);
 		}
+		// A 'list' item: the entries of its managed list (liberty_xref_list, named after the item) for the drop-down.
+		if( ( $pXrefInfo['template'] ?? '' ) === 'list' && !empty( $pXrefInfo['item'] ) ) {
+			$pXrefInfo['list_entries'] = liberty_xref_list_entries( $pXrefInfo['item'] );
+		}
 		// A json-list/json-text item (or any item whose definition data carries options): the parsed
 		// options, the row's JSON values and the field names to offer, for the shared fields template.
 		// A row with no JSON yet starts from the plain columns the item's "legacy" map names.
@@ -2675,6 +2704,13 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 			$pXrefInfo['json_values'] = $values;
 			$pXrefInfo['json_fields'] = !empty( $hint['fields'] ) ? $hint['fields'] : array_keys( $values );
 		}
+	}
+
+	/**
+	 * The title a 'list' item's row shows for its entry code (liberty_xref_list), for the view templates.
+	 */
+	public function getXrefListTitle( string $pItem, ?string $pCode ): string {
+		return (string)$pCode === '' ? '' : liberty_xref_list_title( $pItem, (string)$pCode );
 	}
 
 	/**

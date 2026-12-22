@@ -40,3 +40,15 @@ carry, for vocabulary that only this site wants.
 
 How to write a scheme file is in `DEVELOPER.md`, under "Defining the vocabulary".
 
+## Xref Lists (admin)
+
+**Liberty admin > Xref Lists** keeps the lists that some fields choose their value from, such as the kinds of supplier a
+contact can be marked as. Pick a list at the top; its entries are shown as a tree with the number of records using each.
+
+- **Add or edit:** give a code, a title, optionally the entry it sits under, and a sort order. The code is stored with each
+  record and cannot be changed afterwards; the title can.
+- **Under:** an entry placed under another is found by a search for the one above it (searching *Fresh* also finds *Meat* under it).
+- **Delete:** an entry that records still use, or that has entries under it, cannot be deleted.
+- **Who can use it:** administrators only (`p_admin`).
+
+A list appears here once a field has been set up to use it; packages add their own lists when installed.
