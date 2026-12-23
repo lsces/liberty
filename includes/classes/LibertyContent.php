@@ -2195,8 +2195,8 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 		return $gBitDb->getRow(
 			"SELECT FIRST 1 x.xkey, x.xkey_ext FROM `".BIT_DB_PREFIX."liberty_xref` x
 			 JOIN `".BIT_DB_PREFIX."liberty_xref_item` i ON i.item = x.item AND i.content_type_guid $guidFilter
-			 WHERE x.content_id = ? AND i.template = ? AND ( x.end_date IS NULL OR x.end_date > ? )",
-			[ $pContentId, $pTemplate, time() ]
+			 WHERE x.content_id = ? AND i.template = ? AND ".LibertyXref::currentSql( 'x' ),
+			[ $pContentId, $pTemplate ]
 		) ?: null;
 	}
 
@@ -2230,11 +2230,10 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 			$itemSql = '= ?';
 			$bindVars = [ $pContentId, $pItem ];
 		}
-		$bindVars[] = time();
 		return $gBitDb->getRow(
 			"SELECT FIRST 1 x.item, x.xref_id, x.xkey, x.xkey_ext, x.data FROM `".BIT_DB_PREFIX."liberty_xref` x
 			 JOIN `".BIT_DB_PREFIX."liberty_xref_item` i ON i.item = x.item AND i.content_type_guid $guidFilter
-			 WHERE x.content_id = ? AND x.item $itemSql AND ( x.end_date IS NULL OR x.end_date > ? )",
+			 WHERE x.content_id = ? AND x.item $itemSql AND ".LibertyXref::currentSql( 'x' ),
 			$bindVars
 		) ?: null;
 	}

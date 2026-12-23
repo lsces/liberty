@@ -416,6 +416,20 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 	}
 
 	/**
+	 * SQL for "this xref row is current": not ended, or ending in the future. The one definition for every
+	 * query that reads a versioned item (an edit archives the old row by setting end_date), so a caller
+	 * writing its own join does not retype the test and cannot get it subtly different.
+	 *
+	 * @param string   $pAlias  the liberty_xref table alias in the query (letters, digits, underscore)
+	 * @param int|null $pNow    unix time to test against, default now
+	 * @return string           a parenthesised condition, ready to follow AND
+	 */
+	public static function currentSql( string $pAlias = 'x', ?int $pNow = null ): string {
+		$alias = preg_replace( '/[^A-Za-z0-9_]/', '', $pAlias );
+		return "( $alias.`end_date` IS NULL OR $alias.`end_date` > ".( $pNow ?? time() )." )";
+	}
+
+	/**
 	 * Store an xref row using the audit-trail stepping pattern.
 	 *
 	 * The expunge value in $pParamHash controls the step behaviour:
