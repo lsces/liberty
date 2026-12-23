@@ -3982,10 +3982,11 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 		global $gBitSystem;
 		$ret = null;
 		if( is_file( $pCacheFile ) && ( time() - filemtime( $pCacheFile )) < $gBitSystem->getConfig('liberty_cache') && filesize( $pCacheFile ) > 0 ) {
-			// get contents from cacgmstrftime(he file
-			$h = fopen( $pCacheFile, 'r' );
-			$ret = fread( $h, filesize( $pCacheFile ) );
-			fclose( $h );
+			// a concurrent writer can truncate the file between the checks and the read, so read in one call
+			$data = @file_get_contents( $pCacheFile );
+			if( $data !== false && $data !== '' ) {
+				$ret = $data;
+			}
 		}
 		return $ret;
 	}
