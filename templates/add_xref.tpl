@@ -21,9 +21,11 @@ document.addEventListener('DOMContentLoaded', function() {
 {/literal}
 {strip}
 <div class="edit liberty">
+	{if !$dialog|default:false}
 	<div class="header">
 		<h1>{tr}Add Detail{/tr}: {$gContent->getTitle()|escape}</h1>
 	</div>
+	{/if}
 
 	<div class="body">
 		{formfeedback error=$errors}
@@ -31,6 +33,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		{form id="addXrefForm"}
 			<input type="hidden" name="content_id" value="{$gContent->mContentId}" />
 			<input type="hidden" name="group"  value="{$group}" />
+			{if $dialog|default:false}<input type="hidden" name="dialog" value="1" />{/if}
 
 			<div class="form-group">
 				{formlabel label="Type" for="item"}

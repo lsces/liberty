@@ -23,10 +23,11 @@ class LibertyInlineSave {
 	 * @param string|null $pValue    the value as stored, shown back in the box
 	 * @param bool        $pRemoved  the row no longer belongs on the page (a value of 0 on a list of what is in stock)
 	 * @param string      $pMessage  what to tell the person when it did not work
+	 * @param array       $pExtra    more keys for the answer (the dialog sends page => true to say this one needs its whole page)
 	 */
-	public static function reply( bool $pOk, ?string $pValue = null, bool $pRemoved = false, string $pMessage = '' ): never {
+	public static function reply( bool $pOk, ?string $pValue = null, bool $pRemoved = false, string $pMessage = '', array $pExtra = [] ): never {
 		header( 'Content-Type: application/json; charset=utf-8' );
-		$body = [ 'ok' => $pOk ];
+		$body = [ 'ok' => $pOk ] + $pExtra;
 		if( $pValue !== null ) {
 			$body['value'] = $pValue;
 		}

@@ -11,6 +11,9 @@ require_once '../kernel/includes/setup_inc.php';
 
 global $gBitSystem, $gBitSmarty, $gBitUser, $gContent;
 
+// dialog=1: the form is wanted as a bare fragment for the dialog (LibertyInlineSave.js); a save is answered in JSON.
+$dialog = !empty( $_REQUEST['dialog'] );
+
 if( empty( $_REQUEST['content_id'] ) || !is_numeric( $_REQUEST['content_id'] ) ) {
 	$gBitSystem->fatalError( 'No content ID specified.' );
 }
@@ -55,6 +58,9 @@ if( !empty( $_REQUEST['fAddXref'] ) ) {
 		if( method_exists( $gContent, 'xrefAdded' ) ) {
 			$gContent->xrefAdded( (string)( $_REQUEST['item'] ?? $_REQUEST['Array_xref_type_list']['Array.item'] ?? '' ), (string)( $_REQUEST['xkey_ext'] ?? '' ) );
 		}
+		if( $dialog ) {
+			LibertyInlineSave::reply( true );
+		}
 		header( 'Location: '.$gContent->getEditUrl() );
 		die;
 	}
@@ -90,8 +96,14 @@ $gBitSmarty->assign( 'xrefInfo', array_merge(
 ) );
 
 $gBitSmarty->assign( 'gContent', $gContent );
+$gBitSmarty->assign( 'dialog', $dialog );
 $gBitSmarty->assign( 'group', $group );
 $gBitSmarty->assign( 'xrefTypeList', $xrefTypeList );
 $gBitSmarty->assign( 'errors', $gContent->mErrors );
 
-$gBitSystem->display( $gContent->getXrefAddTemplate( $groupTemplate ), 'Add Detail', [ 'display_mode' => 'edit' ] );
+$addTemplate = $gContent->getXrefAddTemplate( $groupTemplate );
+if( $dialog && $addTemplate !== 'bitpackage:liberty/add_xref.tpl' ) {
+	// a group with its own add page (an upload, say) does not fit the dialog: the script opens the page instead
+	LibertyInlineSave::reply( false, null, false, '', [ 'page' => true ] );
+}
+$gBitSystem->display( $addTemplate, 'Add Detail', $dialog ? [ 'format' => 'center_only' ] : [ 'display_mode' => 'edit' ] );

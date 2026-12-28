@@ -4,10 +4,7 @@
    content_id than the page's own $gContent (e.g. a show's page merging in its one season's own
    Episodes group) - defaults to $gContent's own id, unchanged for every other caller. *}
 {assign var=actionContentId value=$xrefContentId|default:$gContent->mInfo.content_id}
-{if !$xrefInlineLoaded|default:false}
-{assign var=xrefInlineLoaded value=true scope=global}
-<script src="{$smarty.const.LIBERTY_PKG_URL}scripts/LibertyInlineSave.js"></script>
-{/if}
+{include file="bitpackage:liberty/xref/inline_script.tpl"}
 <td>
 	<span class="actionicon" data-inline-actions="1">
 		{if $gContent->hasUpdatePermission() && !$isHistory && !$xrefInfo.item_readonly}

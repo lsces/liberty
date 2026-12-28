@@ -196,6 +196,130 @@
 		} );
 	} );
 
+	/**
+	 * The add/edit dialog. An Edit icon (in a data-inline-actions span) or an Add record link (in a data-xref-add
+	 * block) opens edit_xref.php / add_xref.php with dialog=1 as a Bootstrap modal instead of a page. A save is
+	 * answered in JSON and closes the dialog, then the tabs are refreshed; a refused save comes back as the form
+	 * again with its errors. A form that needs its whole page (answered { page: true }) is opened as the page, as
+	 * is every link when jQuery's modal is not there, so nothing depends on the dialog.
+	 */
+	function dialogAvailable() {
+		return !!( window.jQuery && window.jQuery.fn && window.jQuery.fn.modal );
+	}
+
+	function dialogBox() {
+		var box = document.getElementById( 'xrefDialog' );
+		if( !box ) {
+			box = document.createElement( 'div' );
+			box.id = 'xrefDialog';
+			box.className = 'modal fade';
+			box.setAttribute( 'tabindex', '-1' );
+			box.setAttribute( 'role', 'dialog' );
+			// the dialog sits below the page's own top bar (z-index 1000, above modals by the layer map) and clear of the bottom bar
+			box.innerHTML = '<div class="modal-dialog modal-lg" role="document" style="margin-top:100px"><div class="modal-content">'
+				+ '<div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>'
+				+ '<h4 class="modal-title"></h4></div>'
+				+ '<div class="modal-body" style="max-height:calc(100vh - 290px);overflow-y:auto;"></div></div></div>';
+			document.body.appendChild( box );
+		}
+		return box;
+	}
+
+	function showFragment( html ) {
+		var box = dialogBox();
+		window.jQuery( box ).find( '.modal-body' ).html( html );
+		// the add form's panels are set up by a DOMContentLoaded listener, which has already happened
+		if( typeof window.updateXrefPanel === 'function' ) {
+			window.updateXrefPanel();
+		}
+	}
+
+	function openDialog( link, title, paneId ) {
+		var url = link.href + ( link.href.indexOf( '?' ) < 0 ? '?' : '&' ) + 'dialog=1';
+		fetch( url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } } ).then( function( response ) {
+			var type = response.headers.get( 'Content-Type' ) || '';
+			return type.indexOf( 'json' ) >= 0 ? response.json() : response.text();
+		} ).then( function( answer ) {
+			if( typeof answer === 'object' ) {
+				if( answer.page || !answer.ok && !answer.message ) {
+					window.location = link.href;
+				} else {
+					alert( answer.message );
+				}
+				return;
+			}
+			var box = dialogBox();
+			box.querySelector( '.modal-title' ).textContent = title;
+			box.setAttribute( 'data-pane', paneId || '' );
+			showFragment( answer );
+			window.jQuery( box ).modal( 'show' );
+		} ).catch( function() {
+			window.location = link.href;
+		} );
+	}
+
+	document.addEventListener( 'click', function( event ) {
+		if( !dialogAvailable() || !event.target.closest || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.button ) {
+			return;
+		}
+		var link = event.target.closest( '[data-inline-actions] a[href*="edit_xref.php"]:not([href*="expunge="])' );
+		var title = 'Edit';
+		if( !link ) {
+			link = event.target.closest( '[data-xref-add] a[href*="add_xref.php"]' );
+			title = 'Add';
+		}
+		if( !link ) {
+			return;
+		}
+		event.preventDefault();
+		var pane = link.closest( '.tab-pane' );
+		openDialog( link, title, pane ? pane.id : '' );
+	} );
+
+	document.addEventListener( 'submit', function( event ) {
+		var form = event.target;
+		var box = document.getElementById( 'xrefDialog' );
+		if( !box || !form.closest || !form.closest( '#xrefDialog' ) ) {
+			return;
+		}
+		event.preventDefault();
+		var submitter = event.submitter;
+		if( submitter && submitter.name === 'fCancel' ) {
+			window.jQuery( box ).modal( 'hide' );
+			return;
+		}
+		var data = new FormData( form );
+		if( submitter && submitter.name ) {
+			data.append( submitter.name, submitter.value );
+		}
+		var buttons = form.querySelectorAll( 'button, input[type=submit]' );
+		buttons.forEach( function( b ) { b.disabled = true; } );
+		fetch( form.getAttribute( 'action' ) || window.location.href, {
+			method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+		} ).then( function( response ) {
+			var type = response.headers.get( 'Content-Type' ) || '';
+			return type.indexOf( 'json' ) >= 0 ? response.json() : response.text();
+		} ).then( function( answer ) {
+			if( typeof answer === 'object' && answer.ok ) {
+				var paneId = box.getAttribute( 'data-pane' );
+				window.jQuery( box ).modal( 'hide' );
+				if( paneId ) {
+					refreshTabs( paneId );
+				} else {
+					window.location.reload();
+				}
+			} else if( typeof answer === 'object' ) {
+				buttons.forEach( function( b ) { b.disabled = false; } );
+				alert( answer.message || 'Not saved' );
+			} else {
+				showFragment( answer );
+			}
+		} ).catch( function() {
+			buttons.forEach( function( b ) { b.disabled = false; } );
+			alert( 'Not saved, please try again' );
+		} );
+	} );
+
 	var style = document.createElement( 'style' );
 	style.textContent = '.inline-save-done { background-color: #dff0d8; transition: background-color .3s; }';
 	document.head.appendChild( style );

@@ -10,6 +10,9 @@ require_once '../kernel/includes/setup_inc.php';
 
 global $gBitSystem, $gBitSmarty, $gBitUser, $gContent;
 
+// dialog=1: the form is wanted as a bare fragment for the dialog (LibertyInlineSave.js); a save is answered in JSON.
+$dialog = !empty( $_REQUEST['dialog'] );
+
 if( empty( $_REQUEST['content_id'] ) || !is_numeric( $_REQUEST['content_id'] ) ) {
 	$gBitSystem->fatalError( 'No content ID specified.' );
 }
@@ -29,6 +32,9 @@ if( !empty( $_REQUEST['xref_id'] ) ) {
 // too (defense-in-depth for any caller that bypasses this controller). EXCLUSIVE items
 // (the old -2) are freely editable in place, only READONLY ones are blocked here.
 if( \Bitweaver\Liberty\LibertyXref::hasFlag( $gContent->mInfo['xref_store']['data']['multiple'] ?? 0, \Bitweaver\Liberty\LibertyXref::FLAG_READONLY ) ) {
+	if( $dialog ) {
+		LibertyInlineSave::reply( false, null, false, 'This item cannot be edited.' );
+	}
 	header( 'Location: '.$gContent->getEditUrl() );
 	die;
 }
@@ -91,6 +97,9 @@ if( !empty( $_REQUEST['fSaveXref'] ) ) {
 		}
 	}
 	if( $gContent->storeXref( $_REQUEST ) ) {
+		if( $dialog ) {
+			LibertyInlineSave::reply( true );
+		}
 		header( 'Location: '.$gContent->getEditUrl() );
 		die;
 	}
@@ -154,6 +163,7 @@ if( !empty( $_REQUEST['fSaveXref'] ) ) {
 $gContent->enrichXrefDisplay( $xrefInfo );
 
 $gBitSmarty->assign( 'gContent', $gContent );
+$gBitSmarty->assign( 'dialog', $dialog );
 $gBitSmarty->assign( 'xrefInfo', $xrefInfo );
 $gBitSmarty->assign( 'errors', $gContent->mErrors );
 $gBitSmarty->assign( 'xrefDates', $gContent->xrefShowsDates() );
@@ -169,5 +179,9 @@ if( $fieldsTemplate ) {
 	$editTemplate = 'bitpackage:liberty/edit_xref_page.tpl';
 } else {
 	$editTemplate = $gContent->getXrefEditTemplate( $xrefTemplate );
+	if( $dialog ) {
+		// a whole-page edit template does not fit the dialog: the script opens the page instead
+		LibertyInlineSave::reply( false, null, false, '', [ 'page' => true ] );
+	}
 }
-$gBitSystem->display( $editTemplate, 'Edit Detail', [ 'display_mode' => 'edit' ] );
+$gBitSystem->display( $editTemplate, 'Edit Detail', $dialog ? [ 'format' => 'center_only' ] : [ 'display_mode' => 'edit' ] );

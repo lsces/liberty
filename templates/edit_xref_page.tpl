@@ -3,9 +3,11 @@
    LibertyContent::getXrefFieldsTemplate()), so the add page can show the same fields. *}
 {strip}
 <div class="edit liberty">
+	{if !$dialog|default:false}
 	<div class="header">
 		<h1>{tr}Edit{/tr}: {$gContent->getTitle()|escape}</h1>
 	</div>
+	{/if}
 	<div class="body">
 		{formfeedback error=$errors}
 		{form id="editXrefForm"}
@@ -13,6 +15,7 @@
 			<input type="hidden" name="xref_id"    value="{$xrefInfo.xref_id|escape}" />
 			<input type="hidden" name="item"       value="{$xrefInfo.item|escape}" />
 			<input type="hidden" name="xorder"     value="{$xrefInfo.xorder|escape}" />
+			{if $dialog|default:false}<input type="hidden" name="dialog" value="1" />{/if}
 
 			{if $xrefDates}
 				{* Dates belong to the row, not the item type: one "Time period" tab around whatever fields the item has. *}

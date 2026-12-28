@@ -39,7 +39,8 @@
 	</div>
 {/if}
 {if $allow_add && $gContent->isValid() && $gContent->hasUpdatePermission() && !$isHistory}
-	<div>
+	{include file="bitpackage:liberty/xref/inline_script.tpl"}
+	<div data-xref-add="1">
 		{smartlink ititle="Add record" ipackage="liberty" ifile="add_xref.php" biticon="list-add" content_id=$xrefContentId|default:$gContent->mInfo.content_id group=$xrefGroup->mSortOrder}
 	</div>
 {/if}
