@@ -42,8 +42,7 @@ use Bitweaver\KernelTools;
 class LibertyXref extends BitBase implements \ArrayAccess {
 	/**
 	 * Item flags: bits in liberty_xref_item.multiple. 0 is a single-row item with the default in-place save, 1 (MANY) the old multiple=1.
-	 * The old -1 (read-only, many) is 3 and -2 (mutually exclusive, single) is 4; the installer upgrade converts them, and flags()/flagSql()
-	 * read an unconverted -1/-2 the same way, so data restored from a machine not yet upgraded still behaves.
+	 * The old -1 (read-only, many) is 3 and -2 (mutually exclusive, single) is 4; the liberty 5.1.6 upgrade converts them.
 	 * VERSIONED, LEVEL and TAG are alternatives; READONLY and EXCLUSIVE stand alone.
 	 */
 	public const FLAG_MANY      = 1;
@@ -59,10 +58,9 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 		self::FLAG_VERSIONED => 'VERSIONED', self::FLAG_LEVEL => 'LEVEL', self::FLAG_TAG => 'TAG',
 	];
 
-	/** The flags of a stored `multiple` value; an unconverted -1 reads as READONLY+MANY and -2 as EXCLUSIVE. */
+	/** The flags of a stored `multiple` value. */
 	public static function flags( $pMultiple ): int {
-		$m = (int)$pMultiple;
-		return $m === -1 ? self::FLAG_READONLY | self::FLAG_MANY : ( $m === -2 ? self::FLAG_EXCLUSIVE : max( 0, $m ) );
+		return max( 0, (int)$pMultiple );
 	}
 
 	/** True when a stored `multiple` value has the flag set. */
@@ -76,14 +74,9 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 		return implode( ', ', array_filter( self::FLAG_NAMES, fn( $bit ) => ( $f & $bit ) === $bit, ARRAY_FILTER_USE_KEY ) );
 	}
 
-	/** SQL condition: the column has the flag set (and, for the old -1/-2, means the same), the SQL twin of hasFlag(). */
+	/** SQL condition: the column has the flag set, the SQL twin of hasFlag(). */
 	public static function flagSql( string $pColumn, int $pFlag ): string {
-		$legacy = match( $pFlag ) {
-			self::FLAG_MANY, self::FLAG_READONLY => " OR $pColumn = -1",
-			self::FLAG_EXCLUSIVE                 => " OR $pColumn = -2",
-			default                              => '',
-		};
-		return "( ( $pColumn > 0 AND BIN_AND( $pColumn, $pFlag ) = $pFlag )$legacy )";
+		return "( $pColumn > 0 AND BIN_AND( $pColumn, $pFlag ) = $pFlag )";
 	}
 
 	/** x_group value of the loaded xref's item definition */

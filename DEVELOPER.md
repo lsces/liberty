@@ -276,7 +276,7 @@ order by `sort_order` first, falling back to item/title alphabetically as a tie-
 | 4 | 16 | `LEVEL` | reserved (edit only, no archive or delete), not yet read |
 | 5 | 32 | `TAG` | reserved (added and removed, no history), not yet read |
 
-Bits 6-14 are spare and bit 15 is the sign, so every stored value is non-negative. `0` and `1` keep their old meaning. The old `-1` (read-only, many) is `3` and the old `-2` (exclusive, single) is `4`; the liberty 5.1.6 upgrade converts them (values below zero only, safe to re-run). Code reads the field through `LibertyXref::hasFlag( $multiple, LibertyXref::FLAG_x )` and, in SQL, `LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_x )`; both still read an unconverted `-1`/`-2` the same way, so data restored from a machine that has not been upgraded keeps working. Templates cannot test bits: loaded rows carry `item_readonly` (yes/no).
+Bits 6-14 are spare and bit 15 is the sign, so every stored value is non-negative. `0` and `1` keep their old meaning. The old `-1` (read-only, many) is `3` and the old `-2` (exclusive, single) is `4`; the liberty 5.1.6 upgrade converts them (values below zero only, safe to re-run). Code reads the field through `LibertyXref::hasFlag( $multiple, LibertyXref::FLAG_x )` and, in SQL, `LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_x )`; Templates cannot test bits: loaded rows carry `item_readonly` (yes/no).
 
 **Enforced for READONLY and EXCLUSIVE**:
 - `LibertyXrefType::getAvailableItems()` (the query behind `add_xref.php`'s item-type dropdown,
