@@ -47,6 +47,7 @@ document.addEventListener('DOMContentLoaded', function() {
 					{* Element ids are prefixed per panel (p1_, p2_, ...) so no two fields on the page share one. *}
 					{assign var=panelId value="p`$itemTitle@iteration`_"}
 					<div class="xref-add-panel">
+						{if !empty($xrefTypeList.replaces[$itemCode])}<p class="help-block">{tr}Saving this replaces{/tr}: {foreach $xrefTypeList.replaces[$itemCode] as $replacedTitle}{$replacedTitle|escape}{if !$replacedTitle@last}, {/if}{/foreach}</p>{/if}
 						{if $postedRow && $postedRow.item eq $itemCode}
 							{xref_item_form content=$gContent item=$itemCode template=$xrefTypeList.type[$itemCode] row=$postedRow xid=$panelId}
 						{else}

@@ -237,6 +237,8 @@
 			box.className = 'modal fade';
 			box.setAttribute( 'tabindex', '-1' );
 			box.setAttribute( 'role', 'dialog' );
+			// a click or a button release outside the box (the end of a drag, a dropdown list reaching past it) must not close it and lose the edit
+			box.setAttribute( 'data-backdrop', 'static' );
 			// the dialog sits below the page's own top bar (z-index 1000, above modals by the layer map) and clear of the bottom bar
 			box.innerHTML = '<div class="modal-dialog modal-lg" role="document" style="margin-top:100px"><div class="modal-content">'
 				+ '<div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>'

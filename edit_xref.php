@@ -65,19 +65,6 @@ if( !empty( $_REQUEST['fSaveXref'] ) ) {
 			$gContent->mInfo['xref_store']['data']['data'] ?? null
 		);
 	}
-	if( isset( $_REQUEST['sod_salt'] ) || isset( $_REQUEST['sod_sodium'] ) ) {
-		// Food-specific: SOD's edit form (food/templates/xref/foodcomponent/edit_sod_item.tpl)
-		// lets a human enter either the UK-label salt figure or sodium directly — salt takes
-		// priority when given (sodium_mg = salt_g / 2.5 * 1000, the standard conversion).
-		// Only triggers when one of these fields is actually present, so it can't affect any
-		// other item type's save.
-		$salt = trim( (string)( $_REQUEST['sod_salt'] ?? '' ) );
-		if( $salt !== '' && is_numeric( $salt ) ) {
-			$_REQUEST['xkey'] = (string)(int)round( (float)$salt / 2.5 * 1000 );
-		} else {
-			$_REQUEST['xkey'] = trim( (string)( $_REQUEST['sod_sodium'] ?? '' ) );
-		}
-	}
 	if( method_exists( $gContent, 'replaceXrefFile' ) ) {
 		// Generic file-lifecycle hook - deliberately no knowledge here of what content type or
 		// item this is (was fisheye/'image'-specific hardcoded logic until 2026-09-02, moved onto

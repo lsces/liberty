@@ -431,6 +431,48 @@ class LibertyXrefType {
 			$ret['list'][$res['item']] = trim( $res['type_name'] );
 			$ret['type'][$res['item']] = trim( $res['template'] ) !== '' ? trim( $res['template'] ) : 'generic';
 		}
+		if( !empty( $ret['list'] ) ) {
+			$ret['replaces'] = $this->getExclusiveReplaced( $contentId, array_keys( $ret['list'] ) );
+		}
+		return $ret;
+	}
+
+	/**
+	 * For each of the given items that is EXCLUSIVE, the titles of the live rows this content item already holds that saving it would
+	 * replace: those of the other EXCLUSIVE items of the same group (weight or volume, say). Items that would replace nothing are absent.
+	 *
+	 * @param  int      $contentId
+	 * @param  string[] $pItems  item codes
+	 * @return array  item => [ title, ... ]
+	 */
+	protected function getExclusiveReplaced( int $contentId, array $pItems ): array {
+		global $gBitSystem;
+		$guidFilter = $this->packageGuid
+			? "IN ('$this->contentTypeGuid', '$this->packageGuid')"
+			: "= '$this->contentTypeGuid'";
+		$excl = LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_EXCLUSIVE );
+		$stored = $gBitSystem->mDb->getAll(
+			"SELECT DISTINCT s.`item`, s.`x_group`, s.`cross_ref_title` FROM `".BIT_DB_PREFIX."liberty_xref_item` s
+			 JOIN `".BIT_DB_PREFIX."liberty_xref` x ON x.`item` = s.`item` AND x.`content_id` = ? AND ( x.`end_date` IS NULL OR x.`end_date` > ? )
+			 WHERE s.`content_type_guid` $guidFilter AND $excl",
+			[ $contentId, $gBitSystem->getUTCTime() ]
+		);
+		if( !$stored ) {
+			return [];
+		}
+		$groups = $gBitSystem->mDb->getAssoc(
+			"SELECT s.`item`, s.`x_group` FROM `".BIT_DB_PREFIX."liberty_xref_item` s
+			 WHERE s.`content_type_guid` $guidFilter AND $excl AND s.`item` IN (".implode( ',', array_fill( 0, count( $pItems ), '?' ) ).")",
+			$pItems
+		);
+		$ret = [];
+		foreach( $groups as $item => $group ) {
+			foreach( $stored as $row ) {
+				if( $row['x_group'] == $group && $row['item'] !== $item ) {
+					$ret[$item][] = trim( $row['cross_ref_title'] );
+				}
+			}
+		}
 		return $ret;
 	}
 
