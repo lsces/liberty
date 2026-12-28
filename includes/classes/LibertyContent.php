@@ -2081,8 +2081,8 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 * type)". Returns 0 if neither resolves, leaving "create a new one" to the
 	 * caller. Found hand-rolled identically (same SQL, same comments) across
 	 * `food/edit_movement.php`, `edit_assembly.php`, `add_assembly_item.php` —
-	 * `stock/add_movement_component.php` had the simpler title-only half of
-	 * this (never sent a picked id at all).
+	 * stock's movement add had the simpler title-only half of this (never
+	 * sent a picked id at all).
 	 *
 	 * @param int|null $pPickedId        candidate content_id from the dropdown, or null/0 if none picked
 	 * @param string   $pTitle           typed title, used for the exact-match fallback
@@ -2130,10 +2130,10 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 * a specific item — "which contactbusiness rows are tagged B04/Supplier",
 	 * existence only, not a value match like lookupByXref() (the item's own
 	 * xkey/xkey_ext is irrelevant here, a pure type-tag has none worth
-	 * matching). Found hand-rolled identically across 4 of food's own files
-	 * (add_supplier.php, list_components.php, list_pantry.php,
-	 * edit_movement.php) for its B04 shop/supplier picker — none of the four
-	 * filtered out archived rows, this does.
+	 * matching). Found hand-rolled identically across food's own files
+	 * (list_components.php, list_pantry.php, edit_movement.php, and the
+	 * supplier add page since replaced) for its B04 shop/supplier picker —
+	 * none filtered out archived rows, this does.
 	 *
 	 * @param string $pItem
 	 * @param string $pContentTypeGuid
@@ -2777,6 +2777,16 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 			}
 		}
 		return 'bitpackage:liberty/add_xref.tpl';
+	}
+
+	/**
+	 * Whether a row's Archive icon is offered. A content class says no for rows that must stay as they are in its own history (a stock
+	 * movement's lines, which count towards stock whatever their dates); restoring an archived row is not affected.
+	 *
+	 * @param array|\ArrayAccess $pXrefInfo  the row as listed (a row array, or the row object on an edit page)
+	 */
+	public function xrefAllowsArchive( array|\ArrayAccess $pXrefInfo ): bool {
+		return true;
 	}
 
 	/**

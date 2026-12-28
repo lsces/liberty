@@ -13,7 +13,7 @@
 		{if $gContent->hasUpdatePermission() && !$xrefProtected|default:false && !$xrefInfo.item_level}
 			{if $isHistory}
 				{smartlink ititle="Restore" ipackage="liberty" ifile="edit_xref.php" biticon="edit" content_id=$actionContentId xref_id=$xrefInfo.xref_id expunge=-1}
-			{else}
+			{elseif $gContent->xrefAllowsArchive($xrefInfo)}
 				{smartlink ititle="Archive" ipackage="liberty" ifile="edit_xref.php" biticon="archive-insert" content_id=$actionContentId xref_id=$xrefInfo.xref_id expunge=1}
 			{/if}
 		{/if}
