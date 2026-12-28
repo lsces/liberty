@@ -960,6 +960,18 @@ Upgrade scripts (`<package>/admin/upgrades/<version>.php`) register steps with t
 in version order once per database and records the version. Local imports have no version record. If a site
 needs "has this run here?" it should keep that in its own script (a marker preference or xref row).
 
+## Inline save of one value (`scripts/LibertyInlineSave.js`)
+
+A form marked `data-inline-save` posts by fetch and updates its row instead of reloading the page. Load the script with `$gBitThemes->loadJavascript( LIBERTY_PKG_PATH.'scripts/LibertyInlineSave.js', true )`, add the attribute to the `{form}` tag, and in the page's POST branch answer a script post with `LibertyInlineSave::reply()` before the normal redirect:
+
+```php
+if( LibertyInlineSave::wants() ) {
+	LibertyInlineSave::reply( $saved, $valueAsStored, $rowNoLongerBelongs, 'what to tell the person' );
+}
+```
+
+`reply()` sends `{ok, value, removed, message}`: `value` is put back in the box, `removed` takes the form's row out (a value of 0 on a list of what is in stock), `message` is shown beside the button when `ok` is false and the typed value is kept. A browser without script posts and redirects as before, so the page keeps working. Check the permission with `hasPermission()` on the script branch and reply false, as `verifyPermission()` would send a page. Optional attributes: `data-inline-row` (CSS selector of the row to remove, default `tr`) and `data-inline-value` (CSS selector of the box to update, default the first text input).
+
 ## Package registration
 
 Every package needs its own `includes/bit_setup_inc.php`, which:
