@@ -2780,6 +2780,17 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	}
 
 	/**
+	 * True when this group's own add form (getXrefAddTemplate() found one besides the generic form) works inside the add dialog:
+	 * one plain form posting to add_xref.php, no file upload, no script that waits for the page to finish loading. Otherwise
+	 * the dialog opens the add page instead.
+	 *
+	 * @param string|null $pTemplate  liberty_xref_group.template value
+	 */
+	public function xrefAddInDialog( ?string $pTemplate = null ): bool {
+		return false;
+	}
+
+	/**
 	 * Resolve the Smarty item template for displaying a single xref row (view path).
 	 *
 	 * Template resolution order (first match wins):

@@ -102,7 +102,7 @@ $gBitSmarty->assign( 'xrefTypeList', $xrefTypeList );
 $gBitSmarty->assign( 'errors', $gContent->mErrors );
 
 $addTemplate = $gContent->getXrefAddTemplate( $groupTemplate );
-if( $dialog && $addTemplate !== 'bitpackage:liberty/add_xref.tpl' ) {
+if( $dialog && $addTemplate !== 'bitpackage:liberty/add_xref.tpl' && !$gContent->xrefAddInDialog( $groupTemplate ) ) {
 	// a group with its own add page (an upload, say) does not fit the dialog: the script opens the page instead
 	LibertyInlineSave::reply( false, null, false, '', [ 'page' => true ] );
 }
