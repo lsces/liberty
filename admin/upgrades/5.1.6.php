@@ -12,7 +12,7 @@ $gBitInstaller->registerPackageUpgrade(
 		'description' => 'Brings liberty to the 5.1.6 baseline that the managed xref lists (liberty_xref_list, from 5.1.2) are written against: '
 			.'the Xref Lists admin page, the list item template and the list filters in the contact, food, stock and accounts packages. '
 			.'Item flags: liberty_xref_item.multiple becomes named bits (1 many, 2 read-only, 4 exclusive, 8 versioned, 16 level, 32 tag); '
-			.'the old -1 (read-only, many) becomes 3 and -2 (mutually exclusive) becomes 4. The food component items are then flagged: weight and volume per unit become exclusive and versioned (12), the nutrition items and remaining stock become level (16). Each statement matches the old value only, so it is safe to run again and does nothing on a site without food. '
+			.'the old -1 (read-only, many) becomes 3 and -2 (mutually exclusive) becomes 4. The food component items are then flagged: weight and volume per unit become exclusive and versioned (12), the nutrition items and remaining stock become level (16); the assembly line of a stock movement (its kit count) becomes versioned (9), so a change to it keeps the earlier count. Each statement matches the old value only, so it is safe to run again and does nothing on a site without food or stock. '
 			.'No schema change; the packages that use lists require liberty 5.1.6, so running this upgrade is what satisfies them.',
 	],
 	[
@@ -22,6 +22,7 @@ $gBitInstaller->registerPackageUpgrade(
 				"UPDATE liberty_xref_item SET multiple = 4 WHERE multiple = -2",
 				"UPDATE liberty_xref_item SET multiple = 12 WHERE content_type_guid = 'foodcomponent' AND item IN ( 'WT', 'VOL' ) AND multiple = 4",
 				"UPDATE liberty_xref_item SET multiple = 16 WHERE content_type_guid = 'foodcomponent' AND multiple = 0 AND item IN ( 'CAL', 'FAT', 'CARB', 'SUGR', 'FIBR', 'PROT', 'SOD', 'VIT', 'MIN', '5AD', 'REM' )",
+				"UPDATE liberty_xref_item SET multiple = 9 WHERE content_type_guid = 'stockmovement' AND item = 'ASSEMBLY' AND multiple = 1",
 			],
 		]],
 		[ 'PHP' => '$this->storeVersion( \'liberty\', \'5.1.6\' );' ],
