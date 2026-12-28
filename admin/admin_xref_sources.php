@@ -4,6 +4,7 @@
  * @package liberty
  */
 
+use Bitweaver\Liberty\LibertyXref;
 use Bitweaver\Liberty\LibertyXrefType;
 use Bitweaver\KernelTools;
 
@@ -25,9 +26,16 @@ if ( !empty( $_REQUEST['fAddSource'] ) ) {
 	$title    = trim( $_REQUEST['cross_ref_title'] ?? '' );
 	$template = trim( $_REQUEST['template'] ?? '' );
 	$href     = trim( $_REQUEST['cross_ref_href'] ?? '' );
-	$multiple    = (int)( $_REQUEST["multiple"] ?? 0 );
+	$multiple = 0;
+	foreach( (array)( $_REQUEST['flags'] ?? [] ) as $bit ) {
+		if( isset( LibertyXref::FLAG_NAMES[(int)$bit] ) ) {
+			$multiple |= (int)$bit;
+		}
+	}
 	$roleId   = (int)( $_REQUEST['role_id'] ?? 3 );
-	if ( $source && $guid && $xrefType && $title ) {
+	if( LibertyXref::flagsConflict( $multiple ) ) {
+		$gBitSmarty->assign( 'deleteError', 'An item can be only one of versioned, level and tag, so the source was not added.' );
+	} elseif ( $source && $guid && $xrefType && $title ) {
 		$gBitDb->query(
 			"INSERT INTO `".BIT_DB_PREFIX."liberty_xref_item` (`item`,`content_type_guid`,`x_group`,`cross_ref_title`,`multiple`,`role_id`,`cross_ref_href`,`template`,`data`) VALUES (?,?,?,?,?,?,?,?,NULL)",
 			[ $source, $guid, $xrefType, $title, $multiple, $roleId, $href, $template ]
@@ -59,6 +67,11 @@ if ( !empty( $_REQUEST['fDeleteSource'] ) ) {
 $schemaPackages = LibertyXrefType::getSchemaPackages();
 $sources   = LibertyXrefType::getXrefTypeList( $activeGuid ? [ 'content_type_guid' => $activeGuid ] : [] );
 
+foreach( $sources as &$flagRow ) {
+	$flagRow['flag_names'] = LibertyXref::flagNames( $flagRow['multiple'] );
+}
+unset( $flagRow );
+
 // Arriving from the schema page with a group or an item chosen: list only that
 $showGroup = (string)( $_REQUEST['show_group'] ?? '' );
 $showItem  = (string)( $_REQUEST['show_item'] ?? '' );
@@ -74,6 +87,7 @@ $groups = $activeGuid
 	? LibertyXrefType::getGroupList( [ 'content_type_guid' => $activeGuid ] )
 	: [];
 
+$gBitSmarty->assign( 'flagNames',    LibertyXref::FLAG_NAMES );
 $gBitSmarty->assign( 'activeGuid',   $activeGuid );
 $gBitSmarty->assign( 'showGroup',    $showGroup );
 $gBitSmarty->assign( 'showItem',     $showItem );

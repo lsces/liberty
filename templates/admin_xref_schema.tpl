@@ -191,7 +191,7 @@
 								{if $itemsAllGroups}<td><code>{$itm.x_group|escape}</code></td>{/if}
 								<td><code>{$itm.item|escape}</code></td>
 								<td>{$itm.cross_ref_title|escape}</td>
-								<td>{$itm.multiple}</td>
+								<td>{$itm.flag_names|escape}</td>
 								<td>{$itm.template|escape}</td>
 								<td>
 									<form method="post" action="{$smarty.const.LIBERTY_PKG_URL}admin/admin_xref_schema.php" class="form-inline">

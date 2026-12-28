@@ -6,6 +6,7 @@
  * @package liberty
  */
 
+use Bitweaver\Liberty\LibertyXref;
 use Bitweaver\Liberty\LibertyXrefType;
 use Bitweaver\KernelTools;
 
@@ -107,6 +108,7 @@ $itemsAllGroups = $group === null;
 if( $guid !== null && ( $group !== null || !$groups ) ) {
 	foreach( LibertyXrefType::getItemList( $guid ) as $row ) {
 		if( $group === null || $row['x_group'] === $group ) {
+			$row['flag_names'] = LibertyXref::flagNames( $row['multiple'] );
 			$items[] = $row;
 		}
 	}

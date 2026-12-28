@@ -75,8 +75,13 @@
 				{forminput}<input type="text" id="cross_ref_href" name="cross_ref_href" class="form-control" />{/forminput}
 			</div>
 			<div class="form-group">
-				{formlabel label="Multiple" for="multiple"}
-				{forminput}<input type="number" id="multiple" name="multiple" value="0" class="form-control" style="width:5em" />{/forminput}
+				{formlabel label="Item rules"}
+				{forminput label="checkbox"}
+					{foreach from=$flagNames key=bit item=flagName}
+						<label class="checkbox-inline"><input type="checkbox" name="flags[]" value="{$bit}" /> {$flagName|escape}</label>
+					{/foreach}
+					{formhelp note="Many: several rows. Read-only: not added or edited by hand. Exclusive: a new row replaces its siblings in the group. Versioned: an edit keeps the old row as history. Level: edit only, never archived or deleted. Tag: added and removed, no history. Versioned, level and tag are alternatives."}
+				{/forminput}
 			</div>
 			<div class="form-group">
 				{formlabel label="Role ID" for="role_id"}
@@ -112,7 +117,7 @@
 					<td><code>{$src.x_group|escape}</code></td>
 					<td>{$src.cross_ref_title|escape}</td>
 					<td>{$src.template|escape}</td>
-					<td>{$src.multiple}</td>
+					<td>{$src.flag_names|escape}</td>
 					<td>{$src.role_id}</td>
 					<td>{$src.num_entries}</td>
 					<td>
