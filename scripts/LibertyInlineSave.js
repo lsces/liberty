@@ -13,7 +13,8 @@
  * its row (closest tr) out. A link that asks first (onclick confirm) is left alone if the person says no.
  *
  * Attributes on the form:  data-inline-save  switches it on;  data-inline-row  CSS selector of the element to remove
- * (default: tr);  data-inline-value  CSS selector of the box to update (default: the first text input).
+ * (default: tr);  data-inline-value  CSS selector of the box to update (default: the first text input);
+ * data-inline-refresh  after a save, bring every tab on the page up to date, for a value that changes other tabs (a kit count).
  */
 ( function() {
 	'use strict';
@@ -35,7 +36,7 @@
 	 * without the count. Nothing here is needed for the action itself, which has already worked.
 	 */
 	function tabKey( text ) {
-		return text.replace( /\s*\(\d+\)\s*$/, '' ).trim();
+		return text.replace( /\s*\((?:\u00d7)?[\d.]+\)\s*$/, '' ).trim();
 	}
 
 	function bindTab( anchor ) {
@@ -44,7 +45,7 @@
 		}
 	}
 
-	function refreshTabs( actedPaneId ) {
+	function refreshTabs( actedPaneId, allPanes ) {
 		fetch( window.location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } } ).then( function( response ) {
 			return response.text();
 		} ).then( function( html ) {
@@ -72,7 +73,7 @@
 					if( oldA ) {
 						oldA.textContent = newA.textContent;
 						var oldPane = oldContent.querySelector( oldA.getAttribute( 'href' ) );
-						if( oldPane && newPane && ( oldPane.id === actedPaneId || key === 'History' ) ) {
+						if( oldPane && newPane && ( allPanes || oldPane.id === actedPaneId || key === 'History' ) ) {
 							oldPane.innerHTML = newPane.innerHTML;
 						}
 					} else if( newPane ) {
@@ -137,6 +138,10 @@
 				}
 				if( box ) {
 					flash( box, 'inline-save-done' );
+				}
+				if( form.hasAttribute( 'data-inline-refresh' ) ) {
+					var host = form.closest( '.tab-pane' );
+					refreshTabs( host ? host.id : '', true );
 				}
 			} else {
 				message.textContent = reply.message || 'Not saved';

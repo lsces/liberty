@@ -490,7 +490,9 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 		}
 		$row['start_date']       = $change;
 		$row['end_date']         = null;
-		$row['entry_date']       = $now;
+		// The new version is entered now unless the caller gives an entry_date of its own (null included): a record that
+		// finds its dependent rows by that stamp keeps them attached across versions this way.
+		$row['entry_date']       = array_key_exists( 'entry_date', $pParamHash ) ? ( $pParamHash['xref_store']['entry_date'] ?? null ) : $now;
 		$row['last_update_date'] = $now;
 		$this->mXrefId       = $this->mDb->GenID( 'liberty_xref_seq' );
 		$row['xref_id']      = $this->mXrefId;

@@ -23,6 +23,10 @@ $gBitSystem->registerPackage( $pRegisterHash );
 
 LibertySystem::loadSingleton();
 $gBitSmarty->assign( 'gLibertySystem', $gLibertySystem );
+
+// The inline save and dialog script (templates/xref/inline_script.tpl), with its change time on the address so an edited script is fetched
+// again and a browser never keeps running the copy it loaded earlier.
+$gBitSmarty->assign( 'libertyInlineScriptUrl', LIBERTY_PKG_URL.'scripts/LibertyInlineSave.js?v='.@filemtime( LIBERTY_PKG_PATH.'scripts/LibertyInlineSave.js' ) );
 global $gLibertySystem;
 
 // We can't load this in liberty/bit_setup_inc.php because it's too soon in the process.
