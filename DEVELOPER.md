@@ -272,11 +272,16 @@ order by `sort_order` first, falling back to item/title alphabetically as a tie-
 | 0 | 1 | `MANY` | several rows per `content_id`; `fAddXref` numbers them with `xorder` |
 | 1 | 2 | `READONLY` | no add, edit or value change in the UI or in `verify()`; device-reported data (see `health/MANUAL.md`) |
 | 2 | 4 | `EXCLUSIVE` | mutually exclusive within the same `x_group`, scoped to the items actually flagged |
-| 3 | 8 | `VERSIONED` | reserved for the edit rule (an edit archives the old row), not yet read |
-| 4 | 16 | `LEVEL` | reserved (edit only, no archive or delete), not yet read |
+| 3 | 8 | `VERSIONED` | an edit archives the row as it was and starts a new one from the change date, unless it is a minor change |
+| 4 | 16 | `LEVEL` | edit only: `stepXref()` refuses archive, step and delete, and the Archive and Delete icons are hidden (`item_level`) |
 | 5 | 32 | `TAG` | reserved (added and removed, no history), not yet read |
 
 Bits 6-14 are spare and bit 15 is the sign, so every stored value is non-negative. `0` and `1` keep their old meaning. The old `-1` (read-only, many) is `3` and the old `-2` (exclusive, single) is `4`; the liberty 5.1.6 upgrade converts them (values below zero only, safe to re-run). Code reads the field through `LibertyXref::hasFlag( $multiple, LibertyXref::FLAG_x )` and, in SQL, `LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_x )`; Templates cannot test bits: loaded rows carry `item_readonly` (yes/no).
+
+**Save rules by flag** (all in `LibertyXref`, so the generic edit page and every custom page that saves through `store()` get them):
+- `VERSIONED`: `store()` of an existing live row whose values changed (`xref`, `xkey`, `xkey_ext`, `data`) sets `end_date` on the row as it was and inserts a new live row with the same `xorder`, `start_date` = the change date (`change_date` in the parameters, default now) and fresh `entry_date`/`last_update_date`; `$pParamHash['xref_id']` becomes the new row's id. `minor_change` in the parameters saves in place instead and moves `last_update_date`. Adding, stepping, archiving or restoring (`fAddXref`, `fStepXref`, `expunge`, `end_date`, `ignore_end_date`), an edit that changes nothing and an edit of an ended row are plain updates. The generic edit page shows a Minor change tick for a VERSIONED item (`itemVersioned`).
+- `EXCLUSIVE` + `VERSIONED`: the eviction archives the live row of a VERSIONED sibling (`end_date` set) and hard-deletes the rows of a sibling that is not VERSIONED.
+- `VERSIONED`, `LEVEL` and `TAG` are alternatives: `verify()` refuses to save a row of an item defined with more than one (`LibertyXref::flagsConflict()`).
 
 **Enforced for READONLY and EXCLUSIVE**:
 - `LibertyXrefType::getAvailableItems()` (the query behind `add_xref.php`'s item-type dropdown,

@@ -74,6 +74,12 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 		return implode( ', ', array_filter( self::FLAG_NAMES, fn( $bit ) => ( $f & $bit ) === $bit, ARRAY_FILTER_USE_KEY ) );
 	}
 
+	/** True when an item's flags combine more than one of VERSIONED, LEVEL and TAG, which are alternatives. */
+	public static function flagsConflict( $pMultiple ): bool {
+		$f = self::flags( $pMultiple );
+		return ( ( $f & self::FLAG_VERSIONED ) ? 1 : 0 ) + ( ( $f & self::FLAG_LEVEL ) ? 1 : 0 ) + ( ( $f & self::FLAG_TAG ) ? 1 : 0 ) > 1;
+	}
+
 	/** SQL condition: the column has the flag set, the SQL twin of hasFlag(). */
 	public static function flagSql( string $pColumn, int $pFlag ): string {
 		return "( $pColumn > 0 AND BIN_AND( $pColumn, $pFlag ) = $pFlag )";
@@ -123,6 +129,7 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 		if( array_key_exists( 'multiple', $row ) ) {
 			// templates cannot test bits: ready-made yes/no
 			$xref->mRow['item_readonly'] = self::hasFlag( $row['multiple'], self::FLAG_READONLY );
+			$xref->mRow['item_level']    = self::hasFlag( $row['multiple'], self::FLAG_LEVEL );
 		}
 		$xref->mXrefId     = $row['xref_id'] ?? null;
 		$xref->mItem       = $row['item'] ?? null;
@@ -278,6 +285,11 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 			$this->mErrors[] = KernelTools::tra( 'This item is read-only and cannot be edited.' );
 		}
 
+		// VERSIONED, LEVEL and TAG are alternatives: an item defined with more than one has no single rule to follow
+		if( self::flagsConflict( isset( $pParamHash['fAddXref'] ) ? ( $itemMultiple ?? 0 ) : ( $this->mRow['multiple'] ?? 0 ) ) ) {
+			$this->mErrors[] = KernelTools::tra( 'This item is defined as more than one of versioned, level and tag, so it cannot be saved.' );
+		}
+
 		// Editing an existing row in place (not fAddXref) must preserve its current xorder rather
 		// than the unconditional 0 default set above - a plain save otherwise silently zeroed a
 		// multiple-cardinality item's xorder, which getAvailableItems() then reads as "this row
@@ -379,11 +391,14 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 	 * @return bool true on success
 	 */
 	public function store( &$pParamHash = NULL ) {
+		global $gBitSystem;
 		if( $this->verify( $pParamHash ) && $this->verifyItemDefined( $pParamHash ) ) {
 			$table = BIT_DB_PREFIX."liberty_xref";
 			$this->mDb->StartTrans();
 			if( isset( $pParamHash['xref_id'] ) ) {
-				$this->mDb->associateUpdate( $table, $pParamHash['xref_store'], [ "xref_id" => $pParamHash['xref_id'] ] );
+				if( !$this->storeVersioned( $pParamHash ) ) {
+					$this->mDb->associateUpdate( $table, $pParamHash['xref_store'], [ "xref_id" => $pParamHash['xref_id'] ] );
+				}
 			} else {
 				$this->mXrefId                        = $this->mDb->GenID( 'liberty_xref_seq' );
 				$pParamHash['xref_id']                = $this->mXrefId;
@@ -409,18 +424,80 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 					$guidWhere = '';
 					$guidBind  = [];
 				}
+				$siblings = "SELECT s.`item` FROM `".BIT_DB_PREFIX."liberty_xref_item` s
+						WHERE s.`x_group` = ? $guidWhere AND ".self::flagSql( 's.`multiple`', self::FLAG_EXCLUSIVE )." AND s.`item` != ?";
+				$siblingBind = array_merge( [ $this->mType ], $guidBind, [ $this->mItem ] );
+				// a VERSIONED sibling is archived, so the choice that lost out leaves its history; any other is deleted
+				$now = $gBitSystem->getUTCTime();
 				$this->mDb->query(
-					"DELETE FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` IN (
-						SELECT s.`item` FROM `".BIT_DB_PREFIX."liberty_xref_item` s
-						WHERE s.`x_group` = ? $guidWhere AND ".self::flagSql( 's.`multiple`', self::FLAG_EXCLUSIVE )." AND s.`item` != ?
-					)",
-					array_merge( [ $this->mContentId, $this->mType ], $guidBind, [ $this->mItem ] )
+					"UPDATE `".BIT_DB_PREFIX."liberty_xref` SET `end_date` = ? WHERE `content_id` = ? AND ( `end_date` IS NULL OR `end_date` > ? )
+					 AND `item` IN ( $siblings AND ".self::flagSql( 's.`multiple`', self::FLAG_VERSIONED )." )",
+					array_merge( [ $now, $this->mContentId, $now ], $siblingBind )
+				);
+				$this->mDb->query(
+					"DELETE FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` IN ( $siblings AND NOT ".self::flagSql( 's.`multiple`', self::FLAG_VERSIONED )." )",
+					array_merge( [ $this->mContentId ], $siblingBind )
 				);
 			}
 			$this->mDb->CompleteTrans();
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * The save rule of a VERSIONED item: an edit archives the row as it was (end_date = the change date, nothing else touched) and
+	 * starts a new live row from that date with the new values, in the same place (same xorder). A 'minor_change' request flag saves
+	 * in place instead (a typo, a correction), and last_update_date moves. Anything that is not an edit of a live row is left to the
+	 * plain update: adding, stepping, archiving or restoring (expunge, end_date and ignore_end_date), an edit that changes nothing.
+	 * 'change_date' (epoch) in the parameters overrides the change date, default now.
+	 *
+	 * @param array &$pParamHash  as verified by verify(); xref_id is the row being edited and is replaced by the new row's id
+	 * @return bool true when the versioned save was made (the caller then does not update the row in place)
+	 */
+	protected function storeVersioned( array &$pParamHash ): bool {
+		global $gBitSystem;
+		if( !empty( $pParamHash['minor_change'] ) || isset( $pParamHash['fAddXref'] ) || isset( $pParamHash['fStepXref'] ) || isset( $pParamHash['expunge'] )
+			|| isset( $pParamHash['end_date'] ) || isset( $pParamHash['ignore_end_date'] ) ) {
+			return false;
+		}
+		if( (int)( $this->mRow['xref_id'] ?? 0 ) !== (int)$pParamHash['xref_id'] ) {
+			$this->load( $pParamHash['xref_id'] );
+		}
+		$old = $this->mRow;
+		if( empty( $old['xref_id'] ) || !self::hasFlag( $old['multiple'] ?? 0, self::FLAG_VERSIONED ) ) {
+			return false;
+		}
+		$now = $gBitSystem->getUTCTime();
+		if( !empty( $old['end_date'] ) && (int)$old['end_date'] <= $now ) {
+			return false;
+		}
+		$new = $pParamHash['xref_store'];
+		$changed = false;
+		foreach( [ 'xref', 'xkey', 'xkey_ext', 'data' ] as $col ) {
+			if( array_key_exists( $col, $new ) && (string)$new[$col] !== (string)( $old[$col] ?? '' ) ) {
+				$changed = true;
+			}
+		}
+		if( !$changed ) {
+			return false;
+		}
+		$change = isset( $pParamHash['change_date'] ) ? (int)$pParamHash['change_date'] : $now;
+		$this->mDb->query( "UPDATE `".BIT_DB_PREFIX."liberty_xref` SET `end_date` = ? WHERE `xref_id` = ?", [ $change, (int)$old['xref_id'] ] );
+		$row = [];
+		foreach( [ 'content_id', 'item', 'xorder', 'xref', 'xkey', 'xkey_ext', 'data' ] as $col ) {
+			$row[$col] = array_key_exists( $col, $new ) ? $new[$col] : ( $old[$col] ?? null );
+		}
+		$row['start_date']       = $change;
+		$row['end_date']         = null;
+		$row['entry_date']       = $now;
+		$row['last_update_date'] = $now;
+		$this->mXrefId       = $this->mDb->GenID( 'liberty_xref_seq' );
+		$row['xref_id']      = $this->mXrefId;
+		$this->mDb->associateInsert( BIT_DB_PREFIX."liberty_xref", $row );
+		$pParamHash['xref_id']               = $this->mXrefId;
+		$pParamHash['xref_store']['xref_id'] = $this->mXrefId;
+		return true;
 	}
 
 	/**
@@ -492,6 +569,22 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 	 */
 	public function stepXref( &$pParamHash = NULL ) {
 		if( isset( $pParamHash["expunge"] ) ) {
+			$itemMultiple = $this->mRow['multiple'] ?? 0;
+			if( in_array( (int)$pParamHash["expunge"], [ 1, 2, 3 ], true ) && self::hasFlag( $itemMultiple, self::FLAG_LEVEL ) ) {
+				// LEVEL: edit only, a level is corrected in place and never archived or deleted
+				$this->mErrors[] = KernelTools::tra( 'This item can only be edited, not archived or deleted.' );
+				return false;
+			}
+			if( self::hasFlag( $itemMultiple, self::FLAG_TAG ) ) {
+				// TAG: removed with no history, whichever way it was asked for; a step makes no sense
+				if( (int)$pParamHash["expunge"] === 2 ) {
+					$this->mErrors[] = KernelTools::tra( 'A tag is added and removed, it has no steps.' );
+					return false;
+				}
+				if( (int)$pParamHash["expunge"] === 1 ) {
+					$pParamHash["expunge"] = 3;
+				}
+			}
 			switch( $pParamHash["expunge"] ) {
 				case 3:
 					$this->mDb->query(

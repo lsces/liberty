@@ -145,6 +145,8 @@ $gBitSmarty->assign( 'gContent', $gContent );
 $gBitSmarty->assign( 'xrefInfo', $xrefInfo );
 $gBitSmarty->assign( 'errors', $gContent->mErrors );
 $gBitSmarty->assign( 'xrefDates', $gContent->xrefShowsDates() );
+// a VERSIONED item offers 'minor change': a save in place, without archiving the row as it was
+$gBitSmarty->assign( 'itemVersioned', \Bitweaver\Liberty\LibertyXref::hasFlag( $gContent->mInfo['xref_store']['data']['multiple'] ?? 0, \Bitweaver\Liberty\LibertyXref::FLAG_VERSIONED ) );
 
 $xrefTemplate = $gContent->mInfo['xref_store']['data']['template'] ?? 'text';
 // An item whose template has a fields file is shown inside the shared page (the same fields the
