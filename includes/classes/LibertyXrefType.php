@@ -385,15 +385,17 @@ class LibertyXrefType {
 		$guidFilter = $this->packageGuid
 			? "IN ('$this->contentTypeGuid', '$this->packageGuid')"
 			: "= '$this->contentTypeGuid'";
-		// s.multiple = -1 = read-only (see liberty/DEVELOPER.md's Data model section) — never
-		// offer a read-only item as something to add. multiple = -2 (mutually exclusive)
+		// READONLY items (the old multiple = -1, see liberty/DEVELOPER.md's Data model section) — never
+		// offer a read-only item as something to add. An EXCLUSIVE item (the old -2)
 		// stays offered — that's a normal, still-addable item, just one that evicts a
 		// sibling on store.
+		$notReadOnly = 'NOT '.LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_READONLY );
+		$isMany      = LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_MANY );
 		if( $xrefTemplate ) {
 			$result = $db->query(
 				"SELECT s.`cross_ref_title` AS `type_name`, s.`item`, s.`template`
 				 FROM `".BIT_DB_PREFIX."liberty_xref_item` s
-				 WHERE s.`content_type_guid` $guidFilter AND s.`template` = ? AND s.`multiple` <> -1
+				 WHERE s.`content_type_guid` $guidFilter AND s.`template` = ? AND $notReadOnly
 				 ORDER BY s.`sort_order`, s.`cross_ref_title`",
 				[ $xrefTemplate ]
 			);
@@ -406,7 +408,7 @@ class LibertyXrefType {
 				 LEFT JOIN `".BIT_DB_PREFIX."liberty_xref` x
 				     ON x.`item` = s.`item` AND x.`content_id` = ? AND (x.`end_date` IS NULL OR x.`end_date` > ?)
 				 WHERE s.`content_type_guid` $guidFilter AND t.`sort_order` = ?
-				   AND (x.`xref_id` IS NULL OR x.`xorder` > 0 OR s.`multiple` > 0) AND s.`multiple` <> -1
+				   AND (x.`xref_id` IS NULL OR x.`xorder` > 0 OR $isMany) AND $notReadOnly
 				 ORDER BY s.`sort_order`, s.`cross_ref_title`",
 				[ $contentId, $gBitSystem->getUTCTime(), $xrefGroup ]
 			);
@@ -419,7 +421,7 @@ class LibertyXrefType {
 				 LEFT JOIN `".BIT_DB_PREFIX."liberty_xref` x
 				     ON x.`item` = s.`item` AND x.`content_id` = ? AND (x.`end_date` IS NULL OR x.`end_date` > ?)
 				 WHERE s.`content_type_guid` $guidFilter AND t.`sort_order` > 0
-				   AND (x.`xref_id` IS NULL OR x.`xorder` > 0 OR s.`multiple` > 0) AND s.`multiple` <> -1
+				   AND (x.`xref_id` IS NULL OR x.`xorder` > 0 OR $isMany) AND $notReadOnly
 				 ORDER BY s.`sort_order`, s.`cross_ref_title`",
 				[ $contentId, $gBitSystem->getUTCTime() ]
 			);

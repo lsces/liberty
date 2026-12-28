@@ -40,6 +40,52 @@ use Bitweaver\KernelTools;
  * history. Expired rows are swept into the synthetic 'history' group by LibertyXrefType::loadContent().
  */
 class LibertyXref extends BitBase implements \ArrayAccess {
+	/**
+	 * Item flags: bits in liberty_xref_item.multiple. 0 is a single-row item with the default in-place save, 1 (MANY) the old multiple=1.
+	 * The old -1 (read-only, many) is 3 and -2 (mutually exclusive, single) is 4; the installer upgrade converts them, and flags()/flagSql()
+	 * read an unconverted -1/-2 the same way, so data restored from a machine not yet upgraded still behaves.
+	 * VERSIONED, LEVEL and TAG are alternatives; READONLY and EXCLUSIVE stand alone.
+	 */
+	public const FLAG_MANY      = 1;
+	public const FLAG_READONLY  = 2;
+	public const FLAG_EXCLUSIVE = 4;
+	public const FLAG_VERSIONED = 8;
+	public const FLAG_LEVEL     = 16;
+	public const FLAG_TAG       = 32;
+
+	/** Flag names by bit, for the schema pages. */
+	public const FLAG_NAMES = [
+		self::FLAG_MANY => 'MANY', self::FLAG_READONLY => 'READONLY', self::FLAG_EXCLUSIVE => 'EXCLUSIVE',
+		self::FLAG_VERSIONED => 'VERSIONED', self::FLAG_LEVEL => 'LEVEL', self::FLAG_TAG => 'TAG',
+	];
+
+	/** The flags of a stored `multiple` value; an unconverted -1 reads as READONLY+MANY and -2 as EXCLUSIVE. */
+	public static function flags( $pMultiple ): int {
+		$m = (int)$pMultiple;
+		return $m === -1 ? self::FLAG_READONLY | self::FLAG_MANY : ( $m === -2 ? self::FLAG_EXCLUSIVE : max( 0, $m ) );
+	}
+
+	/** True when a stored `multiple` value has the flag set. */
+	public static function hasFlag( $pMultiple, int $pFlag ): bool {
+		return ( self::flags( $pMultiple ) & $pFlag ) === $pFlag;
+	}
+
+	/** The names of the flags set in a stored `multiple` value, comma-joined ('' for none), for the schema pages. */
+	public static function flagNames( $pMultiple ): string {
+		$f = self::flags( $pMultiple );
+		return implode( ', ', array_filter( self::FLAG_NAMES, fn( $bit ) => ( $f & $bit ) === $bit, ARRAY_FILTER_USE_KEY ) );
+	}
+
+	/** SQL condition: the column has the flag set (and, for the old -1/-2, means the same), the SQL twin of hasFlag(). */
+	public static function flagSql( string $pColumn, int $pFlag ): string {
+		$legacy = match( $pFlag ) {
+			self::FLAG_MANY, self::FLAG_READONLY => " OR $pColumn = -1",
+			self::FLAG_EXCLUSIVE                 => " OR $pColumn = -2",
+			default                              => '',
+		};
+		return "( ( $pColumn > 0 AND BIN_AND( $pColumn, $pFlag ) = $pFlag )$legacy )";
+	}
+
 	/** x_group value of the loaded xref's item definition */
 	public $mType;
 	/** item key of the loaded row (matches liberty_xref_item.item) */
@@ -81,6 +127,10 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 	public static function fromRow( array $row ): self {
 		$xref              = new self();
 		$xref->mRow        = $row;
+		if( array_key_exists( 'multiple', $row ) ) {
+			// templates cannot test bits: ready-made yes/no
+			$xref->mRow['item_readonly'] = self::hasFlag( $row['multiple'], self::FLAG_READONLY );
+		}
 		$xref->mXrefId     = $row['xref_id'] ?? null;
 		$xref->mItem       = $row['item'] ?? null;
 		$xref->mContentId  = $row['content_id'] ?? null;
@@ -199,27 +249,27 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 			}
 			$sql  = "SELECT x.`multiple` FROM `".BIT_DB_PREFIX."liberty_xref_item` x WHERE x.`item` = ? $guidWhere";
 			$itemMultiple = (int)$this->mDb->getOne( $sql, $guidBind );
-			// multiple = -1 = read-only (see liberty/DEVELOPER.md's Data model section) — the
+			// READONLY items (the old multiple = -1, see liberty/DEVELOPER.md's Data model section) — the
 			// item picker already excludes these (LibertyXrefType::getAvailableItems()),
-			// this is defense-in-depth against a direct POST bypassing that. multiple = -2
-			// (mutually exclusive) is NOT rejected here — it's a normal single-cardinality
-			// add, store() evicts any sibling -2 item afterward (see there).
-			if( $itemMultiple === -1 ) {
+			// this is defense-in-depth against a direct POST bypassing that. An EXCLUSIVE item
+			// (the old -2) is NOT rejected here — it's a normal single-cardinality
+			// add, store() evicts any sibling EXCLUSIVE item afterward (see there).
+			if( self::hasFlag( $itemMultiple, self::FLAG_READONLY ) ) {
 				$this->mErrors[] = KernelTools::tra( 'This item is read-only and cannot be added to.' );
 				$next = 0;
-			} elseif( $itemMultiple > 0 ) {
+			} elseif( self::hasFlag( $itemMultiple, self::FLAG_MANY ) ) {
 				$sql  = "SELECT COALESCE( MAX(x.`xorder`) + 1, 1 ) FROM `".BIT_DB_PREFIX."liberty_xref` x WHERE x.`content_id` = ? AND x.`item` = ?";
 				$next = $this->mDb->getOne( $sql, [ $pParamHash['xref_store']['content_id'], $pParamHash['xref_store']['item'] ] );
 			} else {
 				$next = 0;
 			}
 			$pParamHash['xref_store']['xorder'] = (int)$next;
-		} elseif( !isset( $pParamHash['fStepXref'] ) && (int)( $this->mRow['multiple'] ?? 0 ) === -1
+		} elseif( !isset( $pParamHash['fStepXref'] ) && self::hasFlag( $this->mRow['multiple'] ?? 0, self::FLAG_READONLY )
 			&& ( !isset( $pParamHash['expunge'] ) || isset( $pParamHash['xkey'] ) || isset( $pParamHash['xkey_ext'] ) || isset( $pParamHash['edit'] ) ) ) {
 			// Editing an existing row in place (not adding, not audit-trail stepping) whose
 			// item is flagged read-only — $this->mRow is only populated when load() has run,
-			// i.e. LibertyContent::storeXref() pre-loaded this row for an edit. multiple = -2
-			// items are freely editable in place, only -1 is rejected.
+			// i.e. LibertyContent::storeXref() pre-loaded this row for an edit. EXCLUSIVE
+			// items are freely editable in place, only READONLY ones are rejected.
 			//
 			// The read-only flag is specifically about the stored VALUE (xkey/xkey_ext/data) -
 			// stepXref()'s expunge family (1=archive, 2=step, default=restore) never touches
@@ -230,7 +280,7 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 			// $_REQUEST straight into stepXref(), so without this a crafted request could sneak
 			// a real value edit through under an expunge=1 archive call on a read-only item.
 			// Confirmed 2026-08-28: without any of this, archiving a read-only item's row (every
-			// health xref item is multiple=-1) silently failed verify() and end_date never got
+			// health xref item is READONLY) silently failed verify() and end_date never got
 			// set, with no error surfaced to the caller.
 			$this->mErrors[] = KernelTools::tra( 'This item is read-only and cannot be edited.' );
 		}
@@ -348,14 +398,14 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 				$this->mDb->associateInsert( $table, $pParamHash['xref_store'] );
 			}
 			$this->load( $this->mXrefId );
-			// multiple = -2 = mutually exclusive within the same group (see liberty/DEVELOPER.md's
+			// EXCLUSIVE (the old multiple = -2) = mutually exclusive within the same group (see liberty/DEVELOPER.md's
 			// Data model section) — a successful store of one such item evicts any *other*
-			// item in the same x_group that's also flagged -2, for this content_id. Hard
+			// item in the same x_group that's also EXCLUSIVE, for this content_id. Hard
 			// delete, not stepXref's archive path — mirrors stepXref's own expunge=3 case,
 			// no history trace kept for the choice that lost out. Runs on every store (add or
-			// in-place edit) of a -2 item, not just fAddXref, so it's self-healing against any
-			// stale sibling left over from before this item was flagged -2.
-			if( (int)( $this->mRow['multiple'] ?? 0 ) === -2 ) {
+			// in-place edit) of an EXCLUSIVE item, not just fAddXref, so it's self-healing against any
+			// stale sibling left over from before this item was flagged EXCLUSIVE.
+			if( self::hasFlag( $this->mRow['multiple'] ?? 0, self::FLAG_EXCLUSIVE ) ) {
 				if( !empty( $this->mContentTypeGuid ) && !empty( $this->mPackageGuid ) ) {
 					$guidWhere = "AND s.`content_type_guid` IN(?,?)";
 					$guidBind  = [ $this->mContentTypeGuid, $this->mPackageGuid ];
@@ -369,7 +419,7 @@ class LibertyXref extends BitBase implements \ArrayAccess {
 				$this->mDb->query(
 					"DELETE FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` IN (
 						SELECT s.`item` FROM `".BIT_DB_PREFIX."liberty_xref_item` s
-						WHERE s.`x_group` = ? $guidWhere AND s.`multiple` = -2 AND s.`item` != ?
+						WHERE s.`x_group` = ? $guidWhere AND ".self::flagSql( 's.`multiple`', self::FLAG_EXCLUSIVE )." AND s.`item` != ?
 					)",
 					array_merge( [ $this->mContentId, $this->mType ], $guidBind, [ $this->mItem ] )
 				);

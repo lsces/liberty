@@ -2219,7 +2219,7 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 		$guidFilter = $pPackageGuid
 			? "IN ('$pContentTypeGuid', '$pPackageGuid')"
 			: "= '$pContentTypeGuid'";
-		// $pItem as an array: for a mutually-exclusive item set (multiple=-2,
+		// $pItem as an array: for a mutually-exclusive item set (EXCLUSIVE,
 		// e.g. food's WT/VOL quantity-mode pair) where a caller wants "whichever
 		// one is actually set", not one specific code - at most one row can
 		// exist across the set, same FIRST 1 semantics either way.
@@ -2315,7 +2315,7 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 	 * across 14+ of health's own healthStoreXxx() import functions
 	 * (health/import/Import*.php). Computes its own xorder (next in sequence
 	 * for this content_id+item) rather than relying on LibertyXref's own
-	 * fAddXref auto-increment path, which a multiple=-1 (read-only) item — as
+	 * fAddXref auto-increment path, which a READONLY item — as
 	 * most reading types are — rejects outright.
 	 *
 	 * No content_type_guid scoping (unlike lookupXrefByItem()): content_id

@@ -24,11 +24,11 @@ if( !empty( $_REQUEST['xref_id'] ) ) {
 	$gContent->loadXref( $_REQUEST['xref_id'] );
 }
 
-// multiple = -1 = read-only (see liberty/DEVELOPER.md's Data model section) — refuse to even
+// READONLY items (the old multiple = -1, see liberty/DEVELOPER.md's Data model section) — refuse to even
 // render the edit form, not just reject a save; LibertyXref::verify() rejects the write
-// too (defense-in-depth for any caller that bypasses this controller). multiple = -2
-// (mutually exclusive) is freely editable in place, only -1 is blocked here.
-if( (int)( $gContent->mInfo['xref_store']['data']['multiple'] ?? 0 ) === -1 ) {
+// too (defense-in-depth for any caller that bypasses this controller). EXCLUSIVE items
+// (the old -2) are freely editable in place, only READONLY ones are blocked here.
+if( \Bitweaver\Liberty\LibertyXref::hasFlag( $gContent->mInfo['xref_store']['data']['multiple'] ?? 0, \Bitweaver\Liberty\LibertyXref::FLAG_READONLY ) ) {
 	header( 'Location: '.$gContent->getEditUrl() );
 	die;
 }

@@ -6,7 +6,7 @@
 {assign var=actionContentId value=$xrefContentId|default:$gContent->mInfo.content_id}
 <td>
 	<span class="actionicon">
-		{if $gContent->hasUpdatePermission() && !$isHistory && $xrefInfo.multiple neq -1}
+		{if $gContent->hasUpdatePermission() && !$isHistory && !$xrefInfo.item_readonly}
 			{smartlink ititle="Edit" ipackage="liberty" ifile="edit_xref.php" biticon="edit" content_id=$actionContentId xref_id=$xrefInfo.xref_id}
 		{/if}
 		{if $gContent->hasUpdatePermission() && !$xrefProtected|default:false}

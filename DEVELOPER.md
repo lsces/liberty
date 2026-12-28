@@ -265,41 +265,40 @@ each other. Both `LibertyXrefType::loadContent()`'s row query and the schema-lis
 build type/item pickers (`getTypeMarkers()`, `getAvailableItems()`, `getContentTypeMarkers()`)
 order by `sort_order` first, falling back to item/title alphabetically as a tie-break.
 
-**Negative `multiple` values**: `multiple` is a plain `I2` (signed smallint, no `CHECK`
-constraint). Its only real runtime consumer anywhere in liberty/stock/food/contact is
-`LibertyXref::verify()`'s xorder-auto-increment gate — no template or PHP anywhere else branches
-on `multiple` by truthiness, so negative values can't be misread as `1`-like by any existing code
-path. Two distinct meanings, not a sign+magnitude cardinality scheme — each value below is a flat,
-separate flag:
+**Item flags in `multiple`**: `multiple` is an `I2` (signed smallint) read as named bits, `LibertyXref::FLAG_*`:
 
-- **`-1` = read-only.** Used for device-reported sensor/time-series data (see `health/MANUAL.md`)
-  where editing genuinely doesn't make sense, unlike every other consumer (Stock/Contact/Food),
-  whose xref data is all human-curated.
-- **`-2` = mutually exclusive within the same `x_group`.** Scoped to the *items actually flagged
-  `-2`*, not the whole group — other ordinary `0`/`1` items in the same group are unaffected, so no
-  group split is needed to use this.
+| Bit | Value | Flag | Meaning |
+|---|---|---|---|
+| 0 | 1 | `MANY` | several rows per `content_id`; `fAddXref` numbers them with `xorder` |
+| 1 | 2 | `READONLY` | no add, edit or value change in the UI or in `verify()`; device-reported data (see `health/MANUAL.md`) |
+| 2 | 4 | `EXCLUSIVE` | mutually exclusive within the same `x_group`, scoped to the items actually flagged |
+| 3 | 8 | `VERSIONED` | reserved for the edit rule (an edit archives the old row), not yet read |
+| 4 | 16 | `LEVEL` | reserved (edit only, no archive or delete), not yet read |
+| 5 | 32 | `TAG` | reserved (added and removed, no history), not yet read |
 
-**Enforced for both flags**:
+Bits 6-14 are spare and bit 15 is the sign, so every stored value is non-negative. `0` and `1` keep their old meaning. The old `-1` (read-only, many) is `3` and the old `-2` (exclusive, single) is `4`; the liberty 5.1.6 upgrade converts them (values below zero only, safe to re-run). Code reads the field through `LibertyXref::hasFlag( $multiple, LibertyXref::FLAG_x )` and, in SQL, `LibertyXref::flagSql( 's.`multiple`', LibertyXref::FLAG_x )`; both still read an unconverted `-1`/`-2` the same way, so data restored from a machine that has not been upgraded keeps working. Templates cannot test bits: loaded rows carry `item_readonly` (yes/no).
+
+**Enforced for READONLY and EXCLUSIVE**:
 - `LibertyXrefType::getAvailableItems()` (the query behind `add_xref.php`'s item-type dropdown,
-  and every other "what items can this content type have" caller) excludes only `multiple = -1` —
-  a `-2` item is a completely normal, still-addable choice, it just has a side effect on store.
-- `LibertyXref::verify()` rejects a write only for `multiple = -1` (both the `fAddXref` case and a
-  plain in-place edit) — `-2` items are freely addable/editable. Neither flag touches `fStepXref`
+  and every other "what items can this content type have" caller) excludes only `READONLY` items —
+  an `EXCLUSIVE` item is a completely normal, still-addable choice, it just has a side effect on store.
+- `LibertyXref::verify()` rejects a write only for `READONLY` (both the `fAddXref` case and a
+  plain in-place edit) — `EXCLUSIVE` items are freely addable/editable. Neither flag touches `fStepXref`
   (archive/restore/hard-delete via `stepXref()`) directly — see "Expunge and history" below for how
-  a `-1` item's lifecycle operations are handled.
-- `edit_xref.php` refuses to even render the edit form for a `multiple = -1` row (redirects back
+  a `READONLY` item's lifecycle operations are handled.
+- `edit_xref.php` refuses to even render the edit form for a `READONLY` row (redirects back
   to `getEditUrl()`), not just reject the save.
-- `LibertyXref::store()` — the `-2` mechanism's actual point: after a successful store of an item
-  whose own `multiple = -2`, hard-deletes any *other* item in the same `x_group` (respecting the
-  usual dual-guid scoping) that's also flagged `-2`, for that `content_id`. Runs inside the same
+- `LibertyXref::store()` — the `EXCLUSIVE` mechanism's actual point: after a successful store of an item
+  that is `EXCLUSIVE`, hard-deletes any *other* item in the same `x_group` (respecting the
+  usual dual-guid scoping) that's also `EXCLUSIVE`, for that `content_id`. Runs inside the same
   transaction as the store itself (atomic — a failed eviction rolls back the store too), and on
-  every store of a `-2` item (add or in-place edit), not just `fAddXref`, so it's self-healing
-  against any stale sibling left over from before an item was flagged `-2`. **Hard delete, not
+  every store of an `EXCLUSIVE` item (add or in-place edit), not just `fAddXref`, so it's self-healing
+  against any stale sibling left over from before an item was flagged. **Hard delete, not
   `stepXref`'s archive path** — mirrors `stepXref`'s own `expunge=3` case, no history trace kept
   for the choice that lost out.
 
 `action_icons.tpl` (see "Item templates" below) checks `$xrefInfo.multiple` to hide the Edit icon
-on a read-only (`multiple=-1`) row — `LibertyXrefType::loadContent()`'s row query selects
+on a `READONLY` row — `LibertyXrefType::loadContent()`'s row query selects
 `s.multiple` for exactly this purpose.
 
 `liberty_xref_group.multiple` exists as a column but is completely dead — zero PHP consumers, no
@@ -543,7 +542,7 @@ factored into standalone includes rather than hand-rolled per item template. `{i
 file="bitpackage:liberty/xref/dates_cell.tpl"}` renders `start_date`/`end_date` (whichever applies
 given `$isHistory`) plus `last_update_date`, self-gated on `$xrefAllowEdit|default:true`.
 `{include file="bitpackage:liberty/xref/action_icons.tpl"}` renders Edit (gated on update
-permission, hidden for `multiple=-1` read-only items and on history rows), Archive/Restore (update
+permission, hidden for `READONLY` items and on history rows), Archive/Restore (update
 permission — swaps label/icon/`expunge` value based on `$isHistory`), and Delete (gated on the
 stricter expunge permission, `expunge=3`, the real hard-delete from the section below). Accepts an
 optional `xrefProtected` param (truthy) to hide Archive/Restore and Delete entirely, for items that
@@ -571,7 +570,7 @@ on top (e.g. a component's pack size) — the base behaviour isn't lost by overr
   to `list_xref.tpl`/`action_icons.tpl`; the Add/Edit/Archive/Delete links then address that
   content_id instead of `$gContent`'s. Optional, defaults to `$gContent->mInfo.content_id`.
 - **`edit_xref.php`** — edits *one existing row*, addressed by `xref_id`. Handles save (`fSaveXref` →
-  `storeXref($_REQUEST)`), `fSetAsThumbnail`, and expunge (see below). A row with `multiple = -1` is
+  `storeXref($_REQUEST)`), `fSetAsThumbnail`, and expunge (see below). A `READONLY` row is
   never rendered for edit. What it renders depends on the item's `template` (see "Fields templates"):
   the shared page `liberty/edit_xref_page.tpl` around the item's fields template when there is one,
   otherwise the item's whole-page `edit_<template>_item.tpl` as before.
@@ -825,7 +824,7 @@ parameter controls what "delete" actually does:
 | `2` | Step — closes the current row (`end_date = now()`) *and* opens a new one (`fStepXref`), preserving the old value in history while starting a fresh one. Used for e.g. a rename that should keep the old value visible in history. |
 | `3` | **Real hard delete** — a genuine `DELETE FROM liberty_xref`, no history trace left. Gated behind the stricter expunge permission (`verifyExpungePermission()`), not the update permission the other three use. All item view templates across liberty/stock/food/contact share this: Archive/Restore icons under update permission, a separate always-available Delete icon under expunge permission (see "Shared date/action-icon columns" above). |
 
-**`multiple=-1` (read-only) items can still be archived/restored** — `LibertyXref::verify()`
+**`READONLY` items can still be archived/restored** — `LibertyXref::verify()`
 exempts a call from its read-only rejection when `expunge` is set **and** none of
 `xkey`/`xkey_ext`/`edit` are present, i.e. a genuinely pure lifecycle op (archive/restore/step)
 touching no actual value. This is deliberately narrow rather than a blanket "any expunge call is
