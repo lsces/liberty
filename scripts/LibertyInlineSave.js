@@ -39,6 +39,19 @@
 		return text.replace( /\s*\((?:\u00d7)?[\d.]+\)\s*$/, '' ).trim();
 	}
 
+	/**
+	 * Put the fresh copy of a pane in place of the old one. Scripts that arrive with markup (the typeahead of an add form, say)
+	 * do not run when set through innerHTML, so the inline ones are made again and run against the new elements.
+	 */
+	function replacePane( oldPane, newPane ) {
+		oldPane.innerHTML = newPane.innerHTML;
+		oldPane.querySelectorAll( 'script:not([src])' ).forEach( function( old ) {
+			var script = document.createElement( 'script' );
+			script.text = old.textContent;
+			old.parentNode.replaceChild( script, old );
+		} );
+	}
+
 	function bindTab( anchor ) {
 		if( window.jQuery ) {
 			window.jQuery( anchor ).click( function( e ) { e.preventDefault(); window.jQuery( this ).tab( 'show' ); } );
@@ -74,12 +87,16 @@
 						oldA.textContent = newA.textContent;
 						var oldPane = oldContent.querySelector( oldA.getAttribute( 'href' ) );
 						if( oldPane && newPane && ( allPanes || oldPane.id === actedPaneId || key === 'History' ) ) {
-							oldPane.innerHTML = newPane.innerHTML;
+							replacePane( oldPane, newPane );
 						}
 					} else if( newPane ) {
 						var li = newA.parentNode.cloneNode( true );
 						oldBar.appendChild( li );
-						oldContent.appendChild( newPane.cloneNode( true ) );
+						var added = document.createElement( 'div' );
+						added.className = newPane.className;
+						added.id = newPane.id;
+						oldContent.appendChild( added );
+						replacePane( added, newPane );
 						bindTab( li.querySelector( 'a' ) );
 					}
 				} );
