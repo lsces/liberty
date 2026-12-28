@@ -113,6 +113,12 @@ if( !empty( $_REQUEST['fSaveXref'] ) ) {
 	// stricter expunge permission. Archive (1), restore (default/-1), and step (2)
 	// are all reversible/audit-trail operations, gated behind ordinary update
 	// permission like any other edit.
+	// Archive, restore and delete from a row's icons come by script (LibertyInlineSave.js): answered in JSON, the
+	// row goes. Anything else keeps the redirect.
+	$byScript = LibertyInlineSave::wants() && in_array( (int)$_REQUEST['expunge'], [ -1, 1, 3 ], true );
+	if( $byScript && !( (int)$_REQUEST['expunge'] === 3 ? $gContent->hasExpungePermission() : $gContent->hasUpdatePermission() ) ) {
+		LibertyInlineSave::reply( false, null, false, 'You may not do that.' );
+	}
 	if( (int)$_REQUEST['expunge'] === 3 ) {
 		$gContent->verifyExpungePermission();
 	} else {
@@ -130,8 +136,14 @@ if( !empty( $_REQUEST['fSaveXref'] ) ) {
 		);
 	}
 	if( $gContent->stepXref( $_REQUEST ) ) {
+		if( $byScript ) {
+			LibertyInlineSave::reply( true, null, true );
+		}
 		header( 'Location: '.$gContent->getEditUrl() );
 		die;
+	}
+	if( $byScript ) {
+		LibertyInlineSave::reply( false, null, false, implode( ' ', array_values( $gContent->mErrors ) ) ?: 'Not done.' );
 	}
 	$xrefInfo = $gContent->mInfo['xref_store']['data'] ?? [];
 } else {

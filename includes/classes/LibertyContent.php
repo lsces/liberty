@@ -4885,6 +4885,7 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 			$this->load();
 			return true;
 		}
+		$this->mErrors = array_merge( $this->mErrors, $xref->mErrors );
 		return false;
 	}
 

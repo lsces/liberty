@@ -7,11 +7,21 @@
  *   { ok: false, message: "..." }               the message is shown beside the button and the typed value is kept
  *
  * Without script the form posts and redirects as it always did, so nothing here is needed for the page to work.
+ *
+ * Row actions: a link inside an element marked data-inline-actions whose address has expunge= (Archive, Restore,
+ * Delete in xref/action_icons.tpl) is fetched instead of followed, and the answer { ok: true, removed: true } takes
+ * its row (closest tr) out. A link that asks first (onclick confirm) is left alone if the person says no.
+ *
  * Attributes on the form:  data-inline-save  switches it on;  data-inline-row  CSS selector of the element to remove
  * (default: tr);  data-inline-value  CSS selector of the box to update (default: the first text input).
  */
 ( function() {
 	'use strict';
+
+	if( window.LibertyInlineSaveLoaded ) {
+		return;
+	}
+	window.LibertyInlineSaveLoaded = true;
 
 	function flash( el, cls ) {
 		el.classList.add( cls );
@@ -73,6 +83,45 @@
 			event.preventDefault();
 			submit( form );
 		}
+	} );
+
+	document.addEventListener( 'click', function( event ) {
+		var link = event.target.closest ? event.target.closest( '[data-inline-actions] a[href*="expunge="]' ) : null;
+		if( !link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.button ) {
+			return;
+		}
+		var span = link.closest( '[data-inline-actions]' );
+		var row = link.closest( 'tr' );
+		if( !row ) {
+			return;
+		}
+		event.preventDefault();
+		var message = span.querySelector( '.inline-save-message' );
+		if( !message ) {
+			message = document.createElement( 'span' );
+			message.className = 'inline-save-message text-danger small';
+			span.appendChild( message );
+		}
+		message.textContent = '';
+		row.style.opacity = '.5';
+		fetch( link.href, {
+			credentials: 'same-origin',
+			headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+		} ).then( function( response ) {
+			return response.json();
+		} ).then( function( reply ) {
+			if( reply.ok && reply.removed ) {
+				row.style.transition = 'opacity .4s';
+				row.style.opacity = '0';
+				setTimeout( function() { row.remove(); }, 400 );
+			} else {
+				row.style.opacity = '';
+				message.textContent = reply.message || 'Not done';
+			}
+		} ).catch( function() {
+			row.style.opacity = '';
+			message.textContent = 'Not done, please try again';
+		} );
 	} );
 
 	var style = document.createElement( 'style' );
