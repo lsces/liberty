@@ -4841,8 +4841,9 @@ class LibertyContent extends LibertyBase implements BitCacheable {
 			$itemSql  = '= ?';
 			$bindVars = [ $pContentId, $pItem ];
 		}
+		// the current row only: an archived row is history (a VERSIONED item keeps its old rows) and is never written to again
 		$existing = $gBitDb->getRow(
-			"SELECT `xref_id`, `item`, `xorder` FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` $itemSql",
+			"SELECT `xref_id`, `item`, `xorder` FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` $itemSql AND ( `end_date` IS NULL OR `end_date` > ".time()." )",
 			$bindVars
 		);
 		if( !$existing && is_array( $pItem ) ) {

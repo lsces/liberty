@@ -550,7 +550,7 @@ given `$isHistory`) plus `last_update_date`, self-gated on `$xrefAllowEdit|defau
 permission, hidden for `READONLY` items and on history rows), Archive/Restore (update
 permission — swaps label/icon/`expunge` value based on `$isHistory`), and Delete (gated on the
 stricter expunge permission, `expunge=3`, the real hard-delete from the section below). Accepts an
-optional `xrefProtected` param (truthy) to hide Archive/Restore and Delete entirely, for items that
+optional `xrefProtected` param (truthy), and for a `LEVEL` item the row's `item_level`, to hide Archive/Restore and Delete entirely, for items that
 must never be touched via this path. **Any new item template should `{include}` both** rather than
 reimplementing these columns — copy an already-converted template (e.g.
 `liberty/templates/xref/view_text_item.tpl`) as the reference shape.
