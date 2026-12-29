@@ -252,7 +252,7 @@
 	function showFragment( html ) {
 		var box = dialogBox();
 		window.jQuery( box ).find( '.modal-body' ).html( html );
-		// the add form's panels are set up by a DOMContentLoaded listener, which has already happened
+		// the add form's script wires its own item select when the document has already loaded; this sets the panel it opened on
 		if( typeof window.updateXrefPanel === 'function' ) {
 			window.updateXrefPanel();
 		}

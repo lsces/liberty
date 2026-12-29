@@ -4,19 +4,29 @@
 {literal}
 <script>//<![CDATA[
 function updateXrefPanel() {
-	var select = document.getElementById('item');
+	var select = document.querySelector('form#addXrefForm select#item');
 	if( !select ) { return; }
-	document.querySelectorAll('div.xref-add-panel').forEach(function(div, i) {
+	document.querySelectorAll('form#addXrefForm div.xref-add-panel').forEach(function(div, i) {
 		var on = ( i === select.selectedIndex );
 		div.style.display = on ? 'block' : 'none';
 		div.querySelectorAll('input, select, textarea').forEach(function(el) { el.disabled = !on; });
 	});
 }
-document.addEventListener('DOMContentLoaded', function() {
-	var select = document.getElementById('item');
-	if( select ) { select.addEventListener('change', updateXrefPanel); }
+// On a page the form is there once the document has loaded; in the dialog it arrives after that, so the
+// script wires the select straight away. The flag stops a second listener if the script runs twice.
+function initXrefPanel() {
+	var select = document.querySelector('form#addXrefForm select#item');
+	if( select && !select.getAttribute('data-xref-panel') ) {
+		select.setAttribute('data-xref-panel', '1');
+		select.addEventListener('change', updateXrefPanel);
+	}
 	updateXrefPanel();
-});
+}
+if( document.readyState === 'loading' ) {
+	document.addEventListener('DOMContentLoaded', initXrefPanel);
+} else {
+	initXrefPanel();
+}
 //]]></script>
 {/literal}
 {strip}
