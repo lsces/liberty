@@ -37,10 +37,10 @@ if( !empty( $_REQUEST['fAddXref'] ) ) {
 	// 'image' item does). Unlike replaceXrefFile() (which needs an existing xkey_ext to replace
 	// at), this is for a brand-new row: the content class picks the filename itself and hands it
 	// back, which becomes this row's own xkey_ext.
-	if( method_exists( $gContent, 'addImageXrefFile' ) ) {
+	if( method_exists( $gContent, 'addXrefFile' ) ) {
 		foreach( $_FILES as $file ) {
 			if( !empty( $file['tmp_name'] ) && is_uploaded_file( $file['tmp_name'] ) ) {
-				if( $relativePath = $gContent->addImageXrefFile( $file['tmp_name'], $file['name'] ) ) {
+				if( $relativePath = $gContent->addXrefFile( $file['tmp_name'], $file['name'] ) ) {
 					$_REQUEST['xkey_ext'] = $relativePath;
 				}
 				break;

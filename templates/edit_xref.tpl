@@ -7,7 +7,7 @@
 	<div class="body">
 		{formfeedback error=$errors}
 
-		{form id="editXrefForm"}
+		{form id="editXrefForm" enctype="multipart/form-data"}
 			<input type="hidden" name="content_id" value="{$xrefInfo.content_id}" />
 			<input type="hidden" name="xref_id"    value="{$xrefInfo.xref_id}" />
 			<input type="hidden" name="item"        value="{$xrefInfo.item|escape}" />

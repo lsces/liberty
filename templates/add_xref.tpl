@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	<div class="body">
 		{formfeedback error=$errors}
 
-		{form id="addXrefForm"}
+		{form id="addXrefForm" enctype="multipart/form-data"}
 			<input type="hidden" name="content_id" value="{$gContent->mContentId}" />
 			<input type="hidden" name="group"  value="{$group}" />
 			{if $dialog|default:false}<input type="hidden" name="dialog" value="1" />{/if}
